@@ -39,7 +39,7 @@
 
 ## 4. Enemies — The Bugs
 
-The Bugs are an alien race that looks humanoid but is insectoid. They have **brown chitinous skin** and **glowing green eyes**.
+The Bugs are an alien race that looks humanoid but is insectoid. They have **brown chitinous skin** and **green eyes** (non-emissive).
 
 ### 4.1 Whimps (Small)
 
@@ -81,7 +81,7 @@ The Bugs are an alien race that looks humanoid but is insectoid. They have **bro
 
 ## 5. Level 1 — The Starting World
 
-- **L1-1** The player starts on a **ruined landscape**: a destroyed settlement or city with rubble, craters, and broken structures.
+- **L1-1** The player starts on a **ruined landscape**: a destroyed settlement or city with rubble, craters, and broken structures. Level 1 has a **blue sky** and **no fog**.
 - **L1-2** The level is **covered with bugs** of all three types, with Large Bugs used sparingly near the end.
 - **L1-3** The player must navigate the level to reach a **ship**.
 - **L1-4** The level must teach the core controls: movement, using the flamethrower, melee, and interaction.
@@ -145,7 +145,7 @@ The Bugs are an alien race that looks humanoid but is insectoid. They have **bro
 ## 12. Audio and Visuals
 
 - **AV-1** Bugs have distinct sounds for each type, such as Whimp wing buzzing, chittering, and attack cues.
-- **AV-2** Bug eyes glow green and should be visible in the dark.
+- **AV-2** Bug eyes are bright green but **non-emissive** (they do not glow).
 - **AV-3** Re-entry, turret, and landing-leg deployment have strong audio and visual feedback.
 
 ## 13. Milestones

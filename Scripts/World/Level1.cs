@@ -18,8 +18,8 @@ public partial class Level1 : LevelBase
     public override void _Ready()
     {
         _rng = Rng.Create(S.Seed, 777);
-        SetupEnvironment(new Color(0.25f, 0.12f, 0.1f), new Color(0.85f, 0.4f, 0.2f), new Color(0.2f, 0.15f, 0.1f),
-            new Color(0.5f, 0.3f, 0.2f), 0.012f, new Color(1f, 0.6f, 0.4f), 0.9f, new Vector3(-18, 140, 0), 0.6f);
+        SetupEnvironment(new Color(0.3f, 0.55f, 0.9f), new Color(0.65f, 0.8f, 0.95f), new Color(0.2f, 0.15f, 0.1f),
+            Colors.White, 0f, new Color(1f, 0.97f, 0.9f), 1.1f, new Vector3(-40, 140, 0), 0.8f);
         CreateNav();
         BuildGround();
         BuildRuins();

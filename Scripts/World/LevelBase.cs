@@ -36,7 +36,7 @@ public abstract partial class LevelBase : Node3D, ILevel
             GlowEnabled = true,
             GlowIntensity = 0.9f,
             GlowBloom = 0.1f,
-            FogEnabled = true,
+            FogEnabled = fogDensity > 0f,
             FogLightColor = fog,
             FogDensity = fogDensity,
             SsaoEnabled = true,

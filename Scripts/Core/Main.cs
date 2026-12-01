@@ -108,10 +108,18 @@ public partial class Main : Node
 
     public void ShowStarMap()
     {
-        if (_screen is ILevel l) l.SyncToState();
-        _state.Location = "StarMap";
-        _state.CurrentWorld = -1;
-        _state.Save();
+        // Never let a save/sync failure block the screen change.
+        try
+        {
+            if (_screen is ILevel l) l.SyncToState();
+            _state.Location = "StarMap";
+            _state.CurrentWorld = -1;
+            _state.Save();
+        }
+        catch (Exception ex)
+        {
+            GD.PushError($"Saving before star map failed: {ex}");
+        }
         SetScreen(() => new StarMapScreen(), true);
     }
 

@@ -23,7 +23,7 @@ public class StarSystem
 {
     public int Id;
     public string Name;
-    public Vector2 Position;
+    public Vector3 Position;
     public Color Color;
     public float Size;
     public List<WorldInfo> Worlds = new();
@@ -32,68 +32,92 @@ public class StarSystem
 /// <summary>Deterministic galaxy generated from a single seed.</summary>
 public class Galaxy
 {
-    public const int StarCount = 60;
-    public const float Width = 2600f, Height = 1700f;
+    /// <summary>Total worlds on the map (one world per system).</summary>
+    public const int StarCount = 50;
+    public const int BugWorldCount = 25;
+    /// <summary>Galaxy is a flattened 3D disc of this radius / half-thickness.</summary>
+    public const float Radius = 320f, HalfThickness = 90f;
     public readonly ulong Seed;
     public readonly List<StarSystem> Stars = new();
     public int HomeStar => 0;
 
     static readonly string[] Syl = { "ka", "ro", "vex", "tor", "al", "zu", "mir", "eth", "nor", "qua", "sel", "dra", "on", "ix", "bel", "ka", "um", "rah", "tes", "lyn", "gor", "phi", "ste", "xi" };
     static readonly Color[] StarColors = { new(1f, 0.95f, 0.8f), new(1f, 0.7f, 0.4f), new(0.7f, 0.8f, 1f), new(1f, 0.5f, 0.4f), new(1f, 1f, 0.6f) };
+    static readonly FactionId[] NonBug = { FactionId.Survivors, FactionId.Mantari, FactionId.Scavengers };
 
     public Galaxy(ulong seed)
     {
         Seed = seed;
         var rng = Rng.Create(seed, 1);
+        float minSpacing = 48f;
         int attempts = 0;
-        while (Stars.Count < StarCount && attempts++ < 5000)
+        while (Stars.Count < StarCount)
         {
-            var p = new Vector2(rng.RandfRange(80, Width - 80), rng.RandfRange(80, Height - 80));
+            if (++attempts % 2000 == 0) minSpacing *= 0.85f;
+            var p = Stars.Count == 0
+                ? Vector3.Zero
+                : new Vector3(rng.RandfRange(-Radius, Radius), rng.RandfRange(-HalfThickness, HalfThickness), rng.RandfRange(-Radius, Radius));
+            if (new Vector2(p.X, p.Z).Length() > Radius) continue;
             bool ok = true;
-            foreach (var s in Stars) if (s.Position.DistanceTo(p) < 120f) { ok = false; break; }
+            foreach (var s in Stars) if (s.Position.DistanceTo(p) < minSpacing) { ok = false; break; }
             if (!ok) continue;
-            var star = new StarSystem
+            Stars.Add(new StarSystem
             {
                 Id = Stars.Count,
                 Name = MakeName(rng, 2, 3),
                 Position = p,
                 Color = StarColors[rng.RandiRange(0, StarColors.Length - 1)],
-                Size = rng.RandfRange(4f, 9f),
-            };
-            Stars.Add(star);
+                Size = rng.RandfRange(3f, 7f),
+            });
         }
+
+        // Exactly BugWorldCount worlds are bug-occupied; the home world is always one of them.
+        var order = new List<int>();
+        for (int i = 1; i < StarCount; i++) order.Add(i);
+        for (int i = order.Count - 1; i > 0; i--)
+        {
+            int j = rng.RandiRange(0, i);
+            (order[i], order[j]) = (order[j], order[i]);
+        }
+        var bugWorlds = new HashSet<int> { HomeStar };
+        for (int i = 0; bugWorlds.Count < BugWorldCount; i++) bugWorlds.Add(order[i]);
 
         var home = Stars[HomeStar].Position;
         foreach (var star in Stars)
         {
             var wr = Rng.Create(seed, 2, star.Id);
-            int count = star.Id == HomeStar ? 2 : wr.RandiRange(1, 3);
             float dist = star.Position.DistanceTo(home);
-            for (int i = 0; i < count; i++)
+            var w = new WorldInfo
             {
-                var w = new WorldInfo
-                {
-                    Star = star.Id,
-                    Index = i,
-                    Name = $"{star.Name} {Roman(i + 1)}",
-                    Biome = (Biome)wr.RandiRange(0, 4),
-                    Faction = (FactionId)wr.RandiRange(0, 3),
-                    Threat = Mathf.Clamp(1 + (int)(dist / 550f) + wr.RandiRange(0, 1), 1, 5),
-                    Seed = Rng.Hash(seed, 3, star.Id, i),
-                };
-                if (star.Id == HomeStar && i == 0) { w.Biome = Biome.Ash; w.Faction = FactionId.Bugs; w.Threat = 2; }
-                w.DefaultRelationship = w.Faction switch
-                {
-                    FactionId.Bugs => Relationship.Hostile,
-                    FactionId.Scavengers => Relationship.Hostile,
-                    _ => Relationship.Neutral,
-                };
-                star.Worlds.Add(w);
-            }
+                Star = star.Id,
+                Index = 0,
+                Name = star.Name,
+                Biome = (Biome)wr.RandiRange(0, 4),
+                Faction = bugWorlds.Contains(star.Id) ? FactionId.Bugs : NonBug[wr.RandiRange(0, NonBug.Length - 1)],
+                Threat = Mathf.Clamp(1 + (int)(dist / 130f) + wr.RandiRange(0, 1), 1, 5),
+                Seed = Rng.Hash(seed, 3, star.Id, 0),
+            };
+            if (star.Id == HomeStar) { w.Biome = Biome.Ash; w.Threat = 2; }
+            w.DefaultRelationship = w.Faction switch
+            {
+                FactionId.Bugs => Relationship.Hostile,
+                FactionId.Scavengers => Relationship.Hostile,
+                _ => Relationship.Neutral,
+            };
+            star.Worlds.Add(w);
         }
     }
 
-    static string Roman(int n) => n switch { 1 => "I", 2 => "II", 3 => "III", 4 => "IV", _ => n.ToString() };
+    public WorldInfo World(int id) => Stars[id].Worlds[0];
+
+    public static Color BiomeColor(Biome b) => b switch
+    {
+        Biome.Ash => new Color(0.45f, 0.38f, 0.32f),
+        Biome.Desert => new Color(0.85f, 0.65f, 0.38f),
+        Biome.Ice => new Color(0.8f, 0.9f, 1f),
+        Biome.Jungle => new Color(0.2f, 0.55f, 0.2f),
+        _ => new Color(0.55f, 0.65f, 0.15f),
+    };
 
     static string MakeName(RandomNumberGenerator rng, int min, int max)
     {

@@ -26,7 +26,9 @@ public partial class PlanetLevel : LevelBase
 
     public override void _Ready()
     {
-        _info = Main.I.Galaxy.Stars[StarId].Worlds[WorldIndex];
+        StarId = Mathf.Clamp(StarId, 0, Main.I.Galaxy.Stars.Count - 1);
+        WorldIndex = 0;
+        _info = Main.I.Galaxy.World(StarId);
         _rec = S.GetWorld(StarId, WorldIndex);
         _rng = Rng.Create(_info.Seed, 5);
         S.Location = "Planet";

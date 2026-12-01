@@ -16,7 +16,7 @@ public class BugRig
     public StandardMaterial3D Skin;
 }
 
-/// <summary>Builds the humanoid insect body: brown chitin, green eyes.</summary>
+/// <summary>Builds the humanoid insect body: brown chitin, glowing green eyes.</summary>
 public static class BugVisuals
 {
     public static readonly Color SkinBrown = new(0.36f, 0.23f, 0.12f);
@@ -26,8 +26,8 @@ public static class BugVisuals
 
     public static BugRig Build(Node3D parent, BugLook look, float scale)
     {
-        _eye ??= Mat.Color(EyeGreen, 0.3f);
-        _huskEye ??= Mat.Color(new Color(0.3f, 0.6f, 0.25f), 0.3f);
+        _eye ??= Mat.Emissive(EyeGreen, 6f);
+        _huskEye ??= Mat.Emissive(new Color(0.3f, 0.6f, 0.25f), 1.5f);
         _chitin ??= Mat.Color(ChitinDark, 0.4f, 0.1f);
         _bone ??= Mat.Color(new Color(0.75f, 0.7f, 0.6f), 0.3f, 0.2f);
         _wing ??= Mat.Transparent(new Color(0.8f, 0.65f, 0.35f, 0.45f));

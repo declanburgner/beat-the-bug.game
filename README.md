@@ -30,7 +30,7 @@ All art, audio and levels are generated in code with placeholder primitives. The
 ## Game flow
 
 1. **The Ashen World**: you start with a flamethrower. Fight through the ruins past Whimps, Mid bugs and a Large bug, then board your ship. Checkpoints save automatically.
-2. **Star map**: stars come from the seed. Unexplored stars have no labels. Travel to a star to chart it, then land on one of its worlds.
+2. **Star map**: a 3D galaxy of 50 worlds generated from the seed. 25 are occupied by bugs and marked with red rings. Unexplored worlds have no labels. Right-drag rotates the view, WASD pans (Space/Ctrl move up and down), and the mouse wheel zooms. Travel to a world to chart it, then land.
 3. **Landing**: the ship dives cockpit-first. Steer with WASD and use the turret on bugs that come after you. Press **G** to deploy the landing legs before you touch down, or the ship crash-lands and takes hull damage.
 4. **Worlds**:
    - Clear bug outposts, loot crates and collect new weapons.

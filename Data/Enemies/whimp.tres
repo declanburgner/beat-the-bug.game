@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="EnemyStats" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Data/EnemyStats.cs" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+Id = "whimp"
+DisplayName = "Whimp"
+MaxHealth = 22.0
+MoveSpeed = 6.0
+Damage = 5.0
+AttackRange = 1.4
+AttackCooldown = 0.9
+DetectRange = 22.0
+Scale = 0.6

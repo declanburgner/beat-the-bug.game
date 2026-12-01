@@ -1,0 +1,311 @@
+using System.Collections.Generic;
+using BeatTheBug.Core;
+using BeatTheBug.Enemies;
+using BeatTheBug.StarMap;
+using BeatTheBug.Ship;
+using Godot;
+using ShipNode = BeatTheBug.Ship.Ship;
+
+namespace BeatTheBug.World;
+
+/// <summary>A generated world: land via the cockpit dive, explore, clear bug outposts, deal with the local faction, loot.</summary>
+public partial class PlanetLevel : LevelBase
+{
+    public int StarId, WorldIndex;
+    public bool StartLanded;
+
+    WorldInfo _info;
+    WorldRecord _rec;
+    Terrain _terrain;
+    ShipNode _ship;
+    RandomNumberGenerator _rng;
+    Settlement _settlement;
+    readonly List<BugOutpost> _outposts = new();
+    readonly Vector2 _landingSite = new(0, 0);
+    bool _leaving;
+
+    public override void _Ready()
+    {
+        _info = Main.I.Galaxy.Stars[StarId].Worlds[WorldIndex];
+        _rec = S.GetWorld(StarId, WorldIndex);
+        _rng = Rng.Create(_info.Seed, 5);
+        S.Location = "Planet";
+        S.CurrentStar = StarId;
+        S.CurrentWorld = WorldIndex;
+
+        var (low, high, sky, horizon, fog) = Palette(_info.Biome);
+        SetupEnvironment(sky, horizon, low, fog, 0.004f, new Color(1f, 0.95f, 0.85f), 1.1f, new Vector3(-40, _rng.RandfRange(0, 360), 0), 0.7f);
+
+        CreateNav();
+        _terrain = new Terrain { Seed = _info.Seed, Low = low, High = high, Amplitude = _info.Biome == Biome.Ice ? 12f : 7f };
+        _terrain.Flats.Add((_landingSite, 14f));
+
+        var outpostSpots = new List<Vector2>();
+        int outpostCount = _info.Faction == FactionId.Bugs ? 3 : 1 + (_info.Threat >= 3 ? 1 : 0);
+        for (int i = 0; i < outpostCount; i++) outpostSpots.Add(RandomSpot(50, 95));
+        foreach (var o in outpostSpots) _terrain.Flats.Add((o, 10f));
+        Vector2 settlementSpot = Vector2.Zero;
+        bool hasSettlement = _info.Faction != FactionId.Bugs;
+        if (hasSettlement)
+        {
+            settlementSpot = RandomSpot(35, 60);
+            _terrain.Flats.Add((settlementSpot, 14f));
+        }
+        _terrain.Generate();
+        Nav.AddChild(_terrain);
+
+        BuildProps(outpostSpots, settlementSpot, hasSettlement);
+        BakeNav();
+
+        for (int i = 0; i < outpostSpots.Count; i++) BuildOutpost(i, outpostSpots[i]);
+        if (hasSettlement) BuildSettlement(settlementSpot);
+        BuildLoot();
+
+        _ship = new ShipNode();
+        AddChild(_ship);
+        _ship.OnBoard = Leave;
+
+        if (StartLanded) Landed(false);
+        else
+        {
+            _ship.GlobalPosition = new Vector3(_landingSite.X, _terrain.HeightAt(_landingSite.X, _landingSite.Y) + 900f, _landingSite.Y);
+            AddChild(new LandingController { Ship = _ship, Terrain = _terrain, StartAltitude = 900f, OnLanded = Landed });
+        }
+    }
+
+    Vector2 RandomSpot(float minR, float maxR)
+    {
+        float a = _rng.RandfRange(0, Mathf.Tau), r = _rng.RandfRange(minR, maxR);
+        return new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
+    }
+
+    static (Color low, Color high, Color sky, Color horizon, Color fog) Palette(Biome b) => b switch
+    {
+        Biome.Ash => (new(0.2f, 0.17f, 0.15f), new(0.4f, 0.35f, 0.3f), new(0.25f, 0.15f, 0.12f), new(0.7f, 0.4f, 0.25f), new(0.5f, 0.35f, 0.25f)),
+        Biome.Desert => (new(0.6f, 0.45f, 0.25f), new(0.85f, 0.7f, 0.45f), new(0.3f, 0.5f, 0.8f), new(0.9f, 0.75f, 0.55f), new(0.85f, 0.7f, 0.5f)),
+        Biome.Ice => (new(0.55f, 0.65f, 0.75f), new(0.92f, 0.95f, 1f), new(0.2f, 0.35f, 0.6f), new(0.75f, 0.85f, 0.95f), new(0.8f, 0.88f, 0.95f)),
+        Biome.Jungle => (new(0.12f, 0.3f, 0.1f), new(0.3f, 0.5f, 0.2f), new(0.2f, 0.45f, 0.5f), new(0.6f, 0.8f, 0.6f), new(0.45f, 0.6f, 0.45f)),
+        _ => (new(0.25f, 0.3f, 0.1f), new(0.5f, 0.55f, 0.15f), new(0.25f, 0.3f, 0.1f), new(0.6f, 0.7f, 0.2f), new(0.5f, 0.6f, 0.2f)),
+    };
+
+    bool NearAny(Vector2 p, List<Vector2> spots, float r)
+    {
+        foreach (var s in spots) if (s.DistanceTo(p) < r) return true;
+        return false;
+    }
+
+    void BuildProps(List<Vector2> outposts, Vector2 settlement, bool hasSettlement)
+    {
+        var avoid = new List<Vector2>(outposts) { _landingSite };
+        if (hasSettlement) avoid.Add(settlement);
+        var rockMat = Mat.Color(_terrain.Low.Darkened(0.3f), 0.95f);
+        var plantMat = Mat.Color(_info.Biome switch { Biome.Jungle => new Color(0.1f, 0.4f, 0.1f), Biome.Toxic => new Color(0.5f, 0.7f, 0.1f), Biome.Ice => new Color(0.7f, 0.85f, 1f), _ => new Color(0.3f, 0.25f, 0.2f) }, 0.8f);
+        int count = _info.Biome == Biome.Jungle ? 160 : 90;
+        for (int i = 0; i < count; i++)
+        {
+            var p = new Vector2(_rng.RandfRange(-100, 100), _rng.RandfRange(-100, 100));
+            if (NearAny(p, avoid, 18f)) continue;
+            float y = _terrain.HeightAt(p.X, p.Y);
+            if (_rng.Randf() < 0.5f)
+            {
+                var size = new Vector3(_rng.RandfRange(1.5f, 5), _rng.RandfRange(1.5f, 6), _rng.RandfRange(1.5f, 5));
+                Mat.StaticBox(Nav, size, new Vector3(p.X, y + size.Y * 0.35f, p.Y), rockMat, new Vector3(_rng.RandfRange(-15, 15), _rng.RandfRange(0, 360), _rng.RandfRange(-15, 15)));
+            }
+            else
+            {
+                float h = _rng.RandfRange(3, 9);
+                Mat.StaticCylinder(Nav, _rng.RandfRange(0.2f, 0.5f), h, new Vector3(p.X, y + h / 2, p.Y), plantMat);
+                if (_info.Biome is Biome.Jungle or Biome.Toxic) Mat.Sphere(this, _rng.RandfRange(1.2f, 2.5f), new Vector3(p.X, y + h, p.Y), plantMat);
+            }
+        }
+    }
+
+    void BuildOutpost(int id, Vector2 spot)
+    {
+        var center = _terrain.Ground(spot.X, spot.Y);
+        var hive = Mat.Color(new Color(0.3f, 0.2f, 0.1f), 0.9f);
+        var outpost = new BugOutpost { Id = id, Center = center };
+        _outposts.Add(outpost);
+        bool cleared = _rec.ClearedOutposts.Contains(id);
+        for (int i = 0; i < 5; i++)
+        {
+            float a = i * Mathf.Tau / 5;
+            var pos = center + new Vector3(Mathf.Cos(a) * 6, 0, Mathf.Sin(a) * 6);
+            pos.Y = _terrain.HeightAt(pos.X, pos.Z);
+            Mat.Cylinder(this, 0.5f, 1.6f, 5f, pos + Vector3.Up * 2.5f, hive);
+            if (!cleared) Mat.Sphere(this, 0.4f, pos + Vector3.Up * 4.5f, Mat.Emissive(BugVisuals.EyeGreen, 2f));
+        }
+        if (cleared) { outpost.Cleared = true; return; }
+
+        int threat = _info.Threat;
+        int whimps = 2 + threat, mids = threat >= 2 ? 1 + threat / 3 : 0, larges = threat >= 4 || (id == 0 && threat >= 3) ? 1 : 0;
+        for (int i = 0; i < whimps; i++) outpost.Register(AddBug<Whimp>(Around(center, 8) + Vector3.Up * 3, 12));
+        for (int i = 0; i < mids; i++) outpost.Register(AddBug<MidBug>(Around(center, 6) + Vector3.Up * 0.5f, 7));
+        for (int i = 0; i < larges; i++) outpost.Register(AddBug<LargeBug>(Around(center, 3) + Vector3.Up * 0.5f, 4));
+        outpost.OnCleared = o =>
+        {
+            if (!_rec.ClearedOutposts.Contains(o.Id)) _rec.ClearedOutposts.Add(o.Id);
+            Hud?.ShowMessage("Bug outpost cleared!", new Color(0.5f, 1f, 0.5f));
+            if (_rec.TaskAccepted && _settlement != null && AllCleared() && _settlement.Rel == Relationship.Neutral)
+                Hud?.ShowHint("Return to the faction leader to report.", 6f);
+            UpdateObjective();
+        };
+    }
+
+    Vector3 Around(Vector3 c, float r)
+    {
+        var p = c + new Vector3(_rng.RandfRange(-r, r), 0, _rng.RandfRange(-r, r));
+        p.Y = _terrain.HeightAt(p.X, p.Z);
+        return p;
+    }
+
+    bool AllCleared()
+    {
+        foreach (var o in _outposts) if (!o.Cleared) return false;
+        return true;
+    }
+
+    void BuildSettlement(Vector2 spot)
+    {
+        var center = _terrain.Ground(spot.X, spot.Y);
+        _settlement = new Settlement { Faction = _info.Faction, Info = _info, Record = _rec, Center = center };
+        var wall = Mat.Color(_info.Faction == FactionId.Mantari ? new Color(0.4f, 0.45f, 0.6f) : new Color(0.45f, 0.4f, 0.35f), 0.7f, 0.2f);
+        for (int i = 0; i < 4; i++)
+        {
+            float a = i * Mathf.Tau / 4 + 0.4f;
+            var p = center + new Vector3(Mathf.Cos(a) * 9, 0, Mathf.Sin(a) * 9);
+            p.Y = _terrain.HeightAt(p.X, p.Z);
+            Mat.StaticBox(this, new Vector3(4, 3, 4), p + Vector3.Up * 1.4f, wall, new Vector3(0, Mathf.RadToDeg(-a), 0));
+        }
+        var beacon = new OmniLight3D { Position = center + Vector3.Up * 5, LightColor = new Color(0.5f, 0.8f, 1f), LightEnergy = 3f, OmniRange = 18f };
+        AddChild(beacon);
+
+        int members = 3 + _rng.RandiRange(0, 2);
+        for (int i = 0; i <= members; i++)
+        {
+            var npc = new FactionNpc { Settlement = _settlement, IsLeader = i == 0, Position = Around(center, i == 0 ? 1 : 5) + Vector3.Up * 0.3f };
+            _settlement.Members.Add(npc);
+            AddChild(npc);
+        }
+        _settlement.OnTalk = TalkToLeader;
+        _settlement.OnChanged = UpdateObjective;
+    }
+
+    void TalkToLeader(FactionNpc leader)
+    {
+        var st = _settlement;
+        var options = new List<(string, System.Action)>();
+        string text;
+        if (st.Rel == Relationship.Allied)
+        {
+            text = "Friend of our people. What do you need?";
+            options.Add(("Repair my ship", () => { S.ShipHull = S.ShipMaxHull; Hud.ShowMessage("Ship hull fully repaired", new Color(0.5f, 1f, 0.5f)); Dialogue.Close(); }));
+            options.Add(("Resupply me", () => { Player.Weapons.RefillAll(); Player.Heal(100); Player.CurePoison(); Hud.ShowMessage("Ammo refilled, health restored", new Color(0.5f, 1f, 0.5f)); Dialogue.Close(); }));
+            options.Add((st.FightersFollowing ? "Your fighters can stay here" : "Send fighters with me", () => { st.FightersFollowing = !st.FightersFollowing; Hud.ShowMessage(st.FightersFollowing ? "Fighters will follow you" : "Fighters will hold the settlement"); Dialogue.Close(); }));
+        }
+        else if (_rec.TaskAccepted && AllCleared())
+        {
+            text = "You did it. The hive is broken. We stand with you now.";
+            options.Add(("Glad to help", () => { st.SetRelationship(Relationship.Allied, "outposts cleared"); Dialogue.Close(); }));
+        }
+        else if (_rec.TaskAccepted)
+        {
+            int left = 0;
+            foreach (var o in _outposts) if (!o.Cleared) left++;
+            text = $"There are still {left} bug outpost(s) out there. Burn them out and we will call you an ally.";
+        }
+        else
+        {
+            text = st.Faction == FactionId.Mantari
+                ? "Traveler. The bug hives choke our trade routes. Destroy their outposts here and the Mantari will remember."
+                : "You're not one of them, are you? The bugs have us pinned. Clear their outposts and we'll fight beside you.";
+            if (_outposts.Count == 0 || AllCleared())
+            {
+                text = "You've already cleared the bugs around here? Then you are a friend to us.";
+                options.Add(("Accept alliance", () => { _rec.TaskAccepted = true; st.SetRelationship(Relationship.Allied, "outposts cleared"); Dialogue.Close(); }));
+            }
+            else options.Add(("I'll clear the outposts", () => { _rec.TaskAccepted = true; Hud.ShowMessage("Task accepted: clear all bug outposts", Colors.Yellow); UpdateObjective(); Dialogue.Close(); }));
+        }
+        options.Add(("Leave", () => Dialogue.Close()));
+        Dialogue.Show($"{st.Name} Leader", text, options);
+    }
+
+    void BuildLoot()
+    {
+        int crates = 4 + _info.Threat;
+        for (int i = 0; i < crates; i++)
+        {
+            if (_rec.LootedCrates.Contains(i)) continue;
+            var spot = RandomSpot(15, 90);
+            var crate = new SupplyCrate { Id = i, Contents = SupplyCrate.RandomContents(_rng), Position = _terrain.Ground(spot.X, spot.Y) };
+            crate.OnLooted = c => { if (!_rec.LootedCrates.Contains(c.Id)) _rec.LootedCrates.Add(c.Id); };
+            AddChild(crate);
+        }
+
+        // Weapon cache: worlds may hold a weapon the player hasn't collected yet.
+        var missing = new List<string>();
+        foreach (var id in Data.Database.AllWeapons) if (!S.Weapons.Contains(id)) missing.Add(id);
+        if (missing.Count > 0 && (_rng.Randf() < 0.6f || StarId != Main.I.Galaxy.HomeStar))
+        {
+            var spot = _outposts.Count > 0 ? new Vector2(_outposts[0].Center.X + 3, _outposts[0].Center.Z + 3) : RandomSpot(30, 70);
+            var pick = new WeaponPickup { WeaponId = missing[_rng.RandiRange(0, missing.Count - 1)], Position = _terrain.Ground(spot.X, spot.Y) + Vector3.Up * 1.2f };
+            AddChild(pick);
+        }
+    }
+
+    void Landed(bool crashed)
+    {
+        var ground = _terrain.HeightAt(_landingSite.X, _landingSite.Y);
+        if (StartLanded)
+        {
+            _ship.GlobalPosition = new Vector3(_landingSite.X, ground + ShipNode.LegClearance, _landingSite.Y);
+            _ship.SetLegs(true, true);
+        }
+        _rec.Visited = true;
+        CreateHud();
+        var sp = _ship.GlobalPosition + _ship.GlobalBasis.X * -5f;
+        sp.Y = _terrain.HeightAt(sp.X, sp.Z) + 1f;
+        SpawnPlayer(sp, _ship.Rotation.Y);
+        Player.MakeCameraCurrent();
+        Player.Weapons.EnsureMinimumAmmo();
+        _ship.SetHatchEnabled(true);
+        Hud.ShowCenter(_info.Name.ToUpper(), 3f);
+        if (crashed) Hud.ShowMessage("Crash landing! Hull damaged. Deploy legs next time.", new Color(1f, 0.5f, 0.3f));
+        UpdateObjective();
+        Player.SyncToState(S);
+        S.Save();
+    }
+
+    void UpdateObjective()
+    {
+        if (Hud == null) return;
+        int left = 0;
+        foreach (var o in _outposts) if (!o.Cleared) left++;
+        string obj = left > 0 ? $"Bug outposts remaining: {left}" : "Area clear";
+        if (_settlement != null)
+        {
+            obj += $"\n{_settlement.Name}: {_settlement.Rel}";
+            if (_settlement.Rel == Relationship.Neutral && !_rec.TaskAccepted) obj += " (find their leader)";
+        }
+        obj += "\nReturn to your ship to leave";
+        Hud.SetObjective(obj);
+    }
+
+    void Leave()
+    {
+        if (_leaving) return;
+        _leaving = true;
+        Player.SyncToState(S);
+        Player.Visible = false;
+        Player.ProcessMode = ProcessModeEnum.Disabled;
+        Hud.Visible = false;
+        _ship.TakeOff(() => Main.I.ShowStarMap());
+    }
+
+    protected override (Vector3 Pos, float Yaw) RespawnPoint()
+    {
+        var sp = _ship.GlobalPosition + _ship.GlobalBasis.X * -5f;
+        sp.Y = _terrain.HeightAt(sp.X, sp.Z) + 1f;
+        return (sp, _ship.Rotation.Y);
+    }
+}

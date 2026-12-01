@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="EnemyStats" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Data/EnemyStats.cs" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+Id = "mid_bug"
+DisplayName = "Mid Bug"
+MaxHealth = 95.0
+MoveSpeed = 4.0
+Damage = 16.0
+AttackRange = 2.1
+AttackCooldown = 1.4
+DetectRange = 26.0
+MaxMolts = 3
+MoltCooldown = 6.0
+CommandRadius = 16.0

@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="WeaponStats" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Data/WeaponStats.cs" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+Id = "flamethrower"
+DisplayName = "Flamethrower"
+Kind = 0
+Slot = 1
+AmmoType = "fuel"
+Damage = 32.0
+Range = 8.0
+MagazineSize = 0
+AmmoPerSecond = 22.0
+HeatPerSecond = 0.22
+CoolRate = 0.35
+ConeDegrees = 22.0
+DotDps = 8.0
+DotDuration = 3.0
+BodyColor = Color(0.6, 0.15, 0.1, 1)

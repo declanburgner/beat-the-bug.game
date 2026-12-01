@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="EnemyStats" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Data/EnemyStats.cs" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+Id = "molt"
+DisplayName = "Molt"
+MaxHealth = 35.0
+MoveSpeed = 4.5
+Damage = 7.0
+AttackRange = 1.6
+AttackCooldown = 1.1
+DetectRange = 30.0
+Scale = 0.95

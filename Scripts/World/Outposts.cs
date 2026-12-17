@@ -44,6 +44,7 @@ public class Settlement
     public readonly List<FactionNpc> Members = new();
     public Action<FactionNpc> OnTalk;
     public Action OnChanged;
+    public Action OnAllied;
     public bool FightersFollowing;
 
     public Relationship Rel => Galaxy.GetRelationship(Info, Record);
@@ -53,9 +54,12 @@ public class Settlement
     {
         if (Rel == r) return;
         Record.Relationship = (int)r;
+        if (r == Relationship.Allied && Main.State != null && !Main.State.AlliedFactions.Contains((int)Faction))
+            Main.State.AlliedFactions.Add((int)Faction);
         if (r == Relationship.Hostile) FightersFollowing = false;
         var color = r switch { Relationship.Allied => new Color(0.4f, 1f, 0.4f), Relationship.Hostile => new Color(1f, 0.4f, 0.3f), _ => Colors.Yellow };
         PlayerHud.Current?.ShowMessage($"{Name} are now {r.ToString().ToUpper()}{(reason != null ? $" ({reason})" : "")}", color);
+        if (r == Relationship.Allied) OnAllied?.Invoke();
         OnChanged?.Invoke();
     }
 }

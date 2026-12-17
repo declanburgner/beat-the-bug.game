@@ -89,10 +89,13 @@ public partial class Main : Node
         if (s == null) return false;
         _state = s;
         Galaxy = new Galaxy(s.Seed);
+        _state.UpgradeEnemyFleet(Galaxy);
         switch (s.Location)
         {
             case "Level1": SetScreen(() => new Level1(), true); break;
             case "Planet" when s.CurrentWorld >= 0: LandOn(s.CurrentStar, s.CurrentWorld, true); break;
+            case "SpaceBattle": EnterSpaceBattle(s.CurrentEnemyShip); break;
+            case "Boarding": BoardEnemyShip(s.CurrentEnemyShip); break;
             default: ShowStarMap(); break;
         }
         return true;
@@ -137,6 +140,39 @@ public partial class Main : Node
         if (_screen is ILevel l) l.SyncToState();
         _state.Save();
         if (announce) Player.PlayerHud.Current?.ShowMessage("Game saved.", new Color(0.6f, 0.9f, 1f));
+    }
+
+    public void EnterSpaceBattle(int shipId)
+    {
+        if (shipId < 0 || shipId >= Galaxy.EnemyShips.Count)
+        {
+            GD.PushError($"Invalid enemy ship destination: {shipId}");
+            ShowStarMap();
+            return;
+        }
+        if (_screen is ILevel level) level.SyncToState();
+        _state.CurrentEnemyShip = shipId;
+        _state.CurrentStar = Galaxy.EnemyShips[shipId].Star;
+        _state.MarkExplored(_state.CurrentStar);
+        _state.Location = "SpaceBattle";
+        _state.Save();
+        SetScreen(() => new SpaceBattleLevel { ShipId = shipId }, true);
+    }
+
+    public void BoardEnemyShip(int shipId)
+    {
+        if (shipId < 0 || shipId >= Galaxy.EnemyShips.Count ||
+            !Galaxy.EnemyShips[shipId].Boardable || _state.DestroyedEnemyShips.Contains(shipId))
+        {
+            GD.PushError($"Enemy ship cannot be boarded: {shipId}");
+            ShowStarMap();
+            return;
+        }
+        if (_screen is ILevel level) level.SyncToState();
+        _state.CurrentEnemyShip = shipId;
+        _state.Location = "Boarding";
+        _state.Save();
+        SetScreen(() => new BoardingLevel { ShipId = shipId }, true);
     }
 
     public void GameOver(string reason) => SetScreen(() => new GameOverScreen { Reason = reason }, false);

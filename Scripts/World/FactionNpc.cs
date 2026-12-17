@@ -11,6 +11,8 @@ public partial class FactionNpc : CharacterBody3D, IDamageable, IInteractable
 {
     public Settlement Settlement;
     public bool IsLeader;
+    /// <summary>Part of the player's travelling squad: always follows the player and never turns on them.</summary>
+    public bool IsTroop;
     public float Health = 90f;
 
     Vector3 _home;
@@ -23,7 +25,8 @@ public partial class FactionNpc : CharacterBody3D, IDamageable, IInteractable
     public Team Team => Team.Neutral;
     public bool IsAlive => Health > 0;
     public string Prompt => IsLeader ? $"Talk to {Settlement.Name} leader" : "Talk";
-    public bool CanInteract => IsAlive && Settlement.Rel != Relationship.Hostile;
+    public bool CanInteract => IsAlive && (IsTroop || Settlement.Rel != Relationship.Hostile);
+    bool Hostile => !IsTroop && Settlement.Rel == Relationship.Hostile;
 
     public override void _Ready()
     {
@@ -83,8 +86,11 @@ public partial class FactionNpc : CharacterBody3D, IDamageable, IInteractable
         if (!IsOnFloor()) v.Y -= 16f * dt;
         Vector3 move = Vector3.Zero;
         var player = GetTree().GetFirstNodeInGroup("player") as PlayerController;
+        bool following = player != null && (IsTroop || (Settlement.FightersFollowing && !IsLeader && Settlement.Rel == Relationship.Allied));
+        // Followers break off a fight rather than lose the player.
+        bool tooFar = following && player.GlobalPosition.DistanceTo(GlobalPosition) > 28f;
 
-        if (_target != null && Damage.IsAliveTarget(_target))
+        if (!tooFar && _target != null && Damage.IsAliveTarget(_target))
         {
             var to = _target.GlobalPosition - GlobalPosition;
             to.Y = 0;
@@ -94,11 +100,13 @@ public partial class FactionNpc : CharacterBody3D, IDamageable, IInteractable
             else if (d < 5f) move = -to.Normalized() * 2.5f;
             if (_shootT <= 0 && d < 40f) Shoot();
         }
-        else if (Settlement.FightersFollowing && !IsLeader && Settlement.Rel == Relationship.Allied && player != null)
+        else if (following)
         {
             var to = player.GlobalPosition - GlobalPosition;
             to.Y = 0;
-            if (to.Length() > 5f) { move = to.Normalized() * 6f; Face(to, dt); }
+            if (to.Length() > 5f) { move = to.Normalized() * (tooFar ? 9f : 6f); Face(to, dt); }
+            if (tooFar && player.GlobalPosition.DistanceTo(GlobalPosition) > 90f)
+                GlobalPosition = player.GlobalPosition + player.GlobalBasis.Z * 4f + new Vector3(_rng.RandfRange(-3, 3), 1f, _rng.RandfRange(-3, 3));
         }
         else
         {
@@ -115,7 +123,7 @@ public partial class FactionNpc : CharacterBody3D, IDamageable, IInteractable
 
     Node3D PickTarget()
     {
-        if (Settlement.Rel == Relationship.Hostile)
+        if (Hostile)
         {
             var p = GetTree().GetFirstNodeInGroup("player") as PlayerController;
             if (p != null && p.IsAlive && p.GlobalPosition.DistanceTo(GlobalPosition) < 38f) return p;
@@ -140,9 +148,19 @@ public partial class FactionNpc : CharacterBody3D, IDamageable, IInteractable
 
     void Shoot()
     {
-        _shootT = _rng.RandfRange(0.8f, 1.4f);
+        bool allied = IsTroop || Settlement.Rel == Relationship.Allied;
+        _shootT = _rng.RandfRange(0.8f, 1.4f) * (allied ? 2f : 1f);
+        bool miss = allied && _rng.Randf() < 0.5f;
         var from = _gun.GlobalPosition;
-        var aim = Damage.AimPoint(_target) + new Vector3(_rng.RandfRange(-0.6f, 0.6f), _rng.RandfRange(-0.4f, 0.4f), _rng.RandfRange(-0.6f, 0.6f));
+        var aim = Damage.AimPoint(_target);
+        if (miss)
+        {
+            var side = (aim - from).Normalized().Cross(Vector3.Up).Normalized();
+            if (side.LengthSquared() < 0.01f) side = Vector3.Right;
+            aim += side * (_rng.Randf() < 0.5f ? -6f : 6f);
+        }
+        else if (!allied)
+            aim += new Vector3(_rng.RandfRange(-0.6f, 0.6f), _rng.RandfRange(-0.4f, 0.4f), _rng.RandfRange(-0.6f, 0.6f));
         var dir = (aim - from).Normalized();
         var end = from + dir * 60f;
         var hit = Damage.Ray(this, from, end, Layers.World | Layers.Player | Layers.Enemy | Layers.Projectile, GetRid());
@@ -150,7 +168,7 @@ public partial class FactionNpc : CharacterBody3D, IDamageable, IInteractable
         {
             end = hit["position"].AsVector3();
             var d = Damage.FindInParents<IDamageable>(hit["collider"].AsGodotObject() as Node);
-            if (d != null && d.IsAlive && d.Team != Team.Neutral)
+            if (!miss && d != null && d.IsAlive && d.Team != Team.Neutral && (d.Team != Team.Player || Hostile))
                 d.TakeDamage(new DamageInfo(d.Team == Team.Player ? 6f : 12f, DamageType.Normal, this, end, dir));
         }
         Fx.Tracer(this, from, end, new Color(1f, 0.5f, 0.3f), 0.025f);
@@ -160,13 +178,20 @@ public partial class FactionNpc : CharacterBody3D, IDamageable, IInteractable
     public void TakeDamage(DamageInfo info)
     {
         if (!IsAlive) return;
+        // Squad troops shrug off friendly fire.
+        if (IsTroop && info.Source is PlayerController) return;
         Health -= info.Amount;
         _flash = 1f;
-        if (info.Source is PlayerController && Settlement.Rel != Relationship.Hostile)
+        if (!IsTroop && info.Source is PlayerController && Settlement.Rel != Relationship.Hostile)
             Settlement.SetRelationship(Relationship.Hostile, "you attacked them");
         if (Health <= 0)
         {
             Health = 0;
+            if (IsTroop)
+            {
+                Main.State?.AddTroops((int)Settlement.Faction, -1);
+                PlayerHud.Current?.ShowMessage($"A {Settlement.Name} trooper has fallen", new Color(1f, 0.6f, 0.4f));
+            }
             RemoveFromGroup("damageable");
             RemoveFromGroup("bug_targets");
             Settlement.Members.Remove(this);
@@ -179,7 +204,12 @@ public partial class FactionNpc : CharacterBody3D, IDamageable, IInteractable
         }
     }
 
-    public void ApplyDot(DamageType type, float dps, float duration) => TakeDamage(new DamageInfo(dps * 0.5f, type, null));
+    public void ApplyDot(DamageType type, float dps, float duration)
+    {
+        // Only the player uses fire, so troops don't burn from your flamethrower.
+        if (IsTroop && type == DamageType.Fire) return;
+        TakeDamage(new DamageInfo(dps * 0.5f, type, null));
+    }
 
     public void Interact(PlayerController player)
     {
@@ -187,7 +217,8 @@ public partial class FactionNpc : CharacterBody3D, IDamageable, IInteractable
         if (IsLeader) Settlement.OnTalk?.Invoke(this);
         else
         {
-            string line = Settlement.Rel == Relationship.Allied ? "We've got your back out there." : "Speak to our leader if you want to help us.";
+            string line = IsTroop ? "Right behind you, commander."
+                : Settlement.Rel == Relationship.Allied ? "We've got your back out there." : "Speak to our leader if you want to help us.";
             PlayerHud.Current?.ShowMessage($"{Settlement.Name}: \"{line}\"", new Color(0.7f, 0.9f, 1f));
         }
     }

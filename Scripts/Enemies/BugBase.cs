@@ -10,6 +10,7 @@ public enum BugState { Idle, Patrol, Alert, Chase, Attack, Dead }
 /// <summary>Shared bug AI: state machine, navigation, melee attacks, status effects, death.</summary>
 public abstract partial class BugBase : CharacterBody3D, IDamageable
 {
+    public const float DamageMultiplier = 1.5f;
     protected const float WindupTime = 0.35f;
     const float Gravity = 16f;
 
@@ -173,7 +174,7 @@ public abstract partial class BugBase : CharacterBody3D, IDamageable
         if (Target is IDamageable d)
         {
             var dir = (Target.GlobalPosition - GlobalPosition).Normalized();
-            d.TakeDamage(new DamageInfo(Stats.Damage, DamageType.Melee, this, Damage.AimPoint(Target), dir));
+            d.TakeDamage(new DamageInfo(Stats.Damage * DamageMultiplier, DamageType.Melee, this, Damage.AimPoint(Target), dir));
             Sfx.Play3D(this, "melee", GlobalPosition, -6f);
         }
     }

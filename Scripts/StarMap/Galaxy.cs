@@ -39,6 +39,7 @@ public class Galaxy
     public const float Radius = 320f, HalfThickness = 90f;
     public readonly ulong Seed;
     public readonly List<StarSystem> Stars = new();
+    public readonly List<EnemyShipInfo> EnemyShips;
     public int HomeStar => 0;
 
     static readonly string[] Syl = { "ka", "ro", "vex", "tor", "al", "zu", "mir", "eth", "nor", "qua", "sel", "dra", "on", "ix", "bel", "ka", "um", "rah", "tes", "lyn", "gor", "phi", "ste", "xi" };
@@ -106,9 +107,18 @@ public class Galaxy
             };
             star.Worlds.Add(w);
         }
+        EnemyShips = EnemyFleet.Generate(this);
     }
 
     public WorldInfo World(int id) => Stars[id].Worlds[0];
+
+    public static Color FactionColor(FactionId f) => f switch
+    {
+        FactionId.Survivors => new Color(0.3f, 0.55f, 0.9f),
+        FactionId.Mantari => new Color(0.55f, 0.4f, 0.95f),
+        FactionId.Scavengers => new Color(0.95f, 0.5f, 0.15f),
+        _ => new Color(0.6f, 0.4f, 0.2f),
+    };
 
     public static Color BiomeColor(Biome b) => b switch
     {
@@ -139,6 +149,10 @@ public class Galaxy
     public static Relationship GetRelationship(WorldInfo w, WorldRecord rec)
     {
         if (w.Faction == FactionId.Bugs) return Relationship.Hostile;
+        // Attacking a world's people turns that world hostile, even if the species is allied.
+        if (rec != null && rec.Relationship == (int)Relationship.Hostile) return Relationship.Hostile;
+        // Ally with a species once and every world of that species trusts you.
+        if (Main.State != null && Main.State.AlliedFactions.Contains((int)w.Faction)) return Relationship.Allied;
         return rec != null && rec.Relationship >= 0 ? (Relationship)rec.Relationship : w.DefaultRelationship;
     }
 }

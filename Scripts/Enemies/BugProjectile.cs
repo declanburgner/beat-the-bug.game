@@ -68,8 +68,8 @@ public partial class BugProjectile : Area3D, IDamageable
             var d = Damage.FindInParents<IDamageable>(node);
             if (d != null && d.Team != Team.Bug)
             {
-                d.TakeDamage(new DamageInfo(DamageAmount, Ballistic ? DamageType.Normal : DamageType.Poison, Shooter, pos, Velocity.Normalized()));
-                if (!Ballistic) d.ApplyDot(DamageType.Poison, 4f, 4f);
+                d.TakeDamage(new DamageInfo(DamageAmount * BugBase.DamageMultiplier, Ballistic ? DamageType.Normal : DamageType.Poison, Shooter, pos, Velocity.Normalized()));
+                if (!Ballistic) d.ApplyDot(DamageType.Poison, 4f * BugBase.DamageMultiplier, 4f);
             }
             Fx.Burst(this, pos, Ballistic ? new Color(0.65f, 0.55f, 0.4f) : new Color(0.5f, 0.9f, 0.2f), 10, 3f, 0.05f, 0.5f);
             OnImpact?.Invoke(pos, Damage.FindInParents<Ship.Ship>(node) as Node ?? node);

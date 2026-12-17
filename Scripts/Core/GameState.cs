@@ -9,6 +9,7 @@ public class WorldRecord
     public bool Visited;
     public int Relationship = -1; // -1 = not yet set (uses generated default)
     public bool TaskAccepted;
+    public bool TroopsJoined; // this world's remaining fighters have joined the player's squad
     public List<int> ClearedOutposts = new();
     public List<int> LootedCrates = new();
 }
@@ -20,13 +21,33 @@ public class GameState
     static readonly JsonSerializerOptions Opts = new() { IncludeFields = true, WriteIndented = true };
 
     public ulong Seed;
-    public string Location = "Level1"; // Level1, StarMap, Planet
+    public string Location = "Level1"; // Level1, StarMap, Planet, SpaceBattle, Boarding
+    public int CurrentEnemyShip;
+    public List<int> DestroyedEnemyShips = new();
+    public Dictionary<int, float> EnemyShipHull = new();
+    public Dictionary<int, List<int>> DefeatedShipCrew = new();
+    public int EnemyFleetBalanceVersion;
     public bool Level1Complete;
     public int Level1Checkpoint;
     public int CurrentStar;
     public int CurrentWorld = -1;
     public List<int> ExploredStars = new();
     public Dictionary<string, WorldRecord> Worlds = new();
+    /// <summary>Species (FactionId values) the player has allied with. Allying once makes every world of that species trust the player.</summary>
+    public List<int> AlliedFactions = new();
+    /// <summary>Allied troops travelling with the player, keyed by FactionId value.</summary>
+    public Dictionary<int, int> Troops = new();
+
+    public int TotalTroops
+    {
+        get { int n = 0; foreach (var v in Troops.Values) n += v; return n; }
+    }
+
+    public void AddTroops(int faction, int count)
+    {
+        Troops.TryGetValue(faction, out int n);
+        Troops[faction] = Mathf.Max(0, n + count);
+    }
 
     public float PlayerHealth = 100f;
     public float PlayerMaxHealth = 100f;
@@ -38,7 +59,20 @@ public class GameState
     public float ShipMaxHull = 100f;
     public float TurretDamageMul = 1f;
 
-    public static GameState CreateNew(ulong seed) => new() { Seed = seed };
+    public static GameState CreateNew(ulong seed) => new() { Seed = seed, EnemyFleetBalanceVersion = 2 };
+
+    public void UpgradeEnemyFleet(StarMap.Galaxy galaxy)
+    {
+        if (EnemyFleetBalanceVersion >= 2) return;
+        foreach (var ship in galaxy.EnemyShips)
+            if (EnemyShipHull.TryGetValue(ship.Id, out float hull))
+            {
+                bool reinforced = ship.Class == StarMap.EnemyShipClass.FactoryShip || ship.Class == StarMap.EnemyShipClass.HabitationShip;
+                float multiplier = EnemyFleetBalanceVersion < 1 ? ship.HullMultiplier : (reinforced ? 10f : 1f);
+                EnemyShipHull[ship.Id] = hull * multiplier;
+            }
+        EnemyFleetBalanceVersion = 2;
+    }
 
     public WorldRecord GetWorld(int star, int world)
     {

@@ -20,6 +20,7 @@ public partial class PlanetLevel : LevelBase
     ShipNode _ship;
     RandomNumberGenerator _rng;
     Settlement _settlement;
+    EscortWing _wing;
     readonly List<BugOutpost> _outposts = new();
     readonly Vector2 _landingSite = new(0, 0);
     bool _leaving;
@@ -66,11 +67,15 @@ public partial class PlanetLevel : LevelBase
         _ship = new ShipNode();
         AddChild(_ship);
         _ship.OnBoard = Leave;
+        _wing = new EscortWing { Target = _ship };
+        AddChild(_wing);
 
         if (StartLanded) Landed(false);
         else
         {
             _ship.GlobalPosition = new Vector3(_landingSite.X, _terrain.HeightAt(_landingSite.X, _landingSite.Y) + 900f, _landingSite.Y);
+            // Allied troops fly down in formation with the player.
+            _wing.SetShips(EscortWing.SquadColors(S));
             AddChild(new LandingController { Ship = _ship, Terrain = _terrain, StartAltitude = 900f, OnLanded = Landed });
         }
     }
@@ -140,7 +145,9 @@ public partial class PlanetLevel : LevelBase
         if (cleared) { outpost.Cleared = true; return; }
 
         int threat = _info.Threat;
-        int whimps = 2 + threat, mids = threat >= 2 ? 1 + threat / 3 : 0, larges = threat >= 4 || (id == 0 && threat >= 3) ? 1 : 0;
+        int whimps = 2 * (2 + threat);
+        int mids = threat >= 2 ? 2 * (1 + threat / 3) : 0;
+        int larges = threat >= 4 || (id == 0 && threat >= 3) ? 2 : 0;
         for (int i = 0; i < whimps; i++) outpost.Register(AddBug<Whimp>(Around(center, 8) + Vector3.Up * 3, 12));
         for (int i = 0; i < mids; i++) outpost.Register(AddBug<MidBug>(Around(center, 6) + Vector3.Up * 0.5f, 7));
         for (int i = 0; i < larges; i++) outpost.Register(AddBug<LargeBug>(Around(center, 3) + Vector3.Up * 0.5f, 4));
@@ -183,6 +190,8 @@ public partial class PlanetLevel : LevelBase
         AddChild(beacon);
 
         int members = 3 + _rng.RandiRange(0, 2);
+        // Once this world's fighters have joined the player's squad, only the leader and a guard stay home.
+        if (_rec.TroopsJoined) members = 1;
         for (int i = 0; i <= members; i++)
         {
             var npc = new FactionNpc { Settlement = _settlement, IsLeader = i == 0, Position = Around(center, i == 0 ? 1 : 5) + Vector3.Up * 0.3f };
@@ -191,6 +200,52 @@ public partial class PlanetLevel : LevelBase
         }
         _settlement.OnTalk = TalkToLeader;
         _settlement.OnChanged = UpdateObjective;
+        _settlement.OnAllied = RecruitSettlement;
+    }
+
+    /// <summary>The world's remaining fighters join the player's squad (once per world).</summary>
+    void RecruitSettlement()
+    {
+        if (_settlement == null || _rec.TroopsJoined) return;
+        _rec.TroopsJoined = true;
+        int n = 0;
+        foreach (var m in _settlement.Members)
+            if (!m.IsLeader && m.IsAlive) { m.IsTroop = true; n++; }
+        S.AddTroops((int)_settlement.Faction, n);
+        if (n > 0) Hud?.ShowMessage($"{n} {_settlement.Name} fighters join your squad", new Color(0.5f, 1f, 0.5f));
+        UpdateObjective();
+    }
+
+    List<Vector3> SquadSpots(int count)
+    {
+        var spots = new List<Vector3>();
+        var c = _ship.GlobalPosition;
+        for (int i = 0; i < Mathf.Max(count, 1); i++)
+        {
+            float a = _ship.Rotation.Y + Mathf.Pi * 0.5f + (i - (count - 1) * 0.5f) * 0.45f;
+            float r = 13f + (i % 2) * 4f;
+            var p = new Vector3(c.X + Mathf.Sin(a) * r, 0, c.Z + Mathf.Cos(a) * r);
+            p.Y = _terrain.HeightAt(p.X, p.Z);
+            spots.Add(p);
+        }
+        return spots;
+    }
+
+    /// <summary>Spawn the player's travelling troops next to their parked escort fighters.</summary>
+    void SpawnSquad(List<Vector3> spots)
+    {
+        int i = 0;
+        foreach (var kv in S.Troops)
+        {
+            if (kv.Value <= 0) continue;
+            var squad = new Settlement { Faction = (FactionId)kv.Key, Info = _info, Record = _rec, Center = _ship.GlobalPosition };
+            for (int j = 0; j < kv.Value && i < EscortWing.MaxShips; j++, i++)
+            {
+                var npc = new FactionNpc { Settlement = squad, IsTroop = true, Position = spots[i % spots.Count] + new Vector3(1.5f, 0.3f, 0) };
+                squad.Members.Add(npc);
+                AddChild(npc);
+            }
+        }
     }
 
     void TalkToLeader(FactionNpc leader)
@@ -200,10 +255,9 @@ public partial class PlanetLevel : LevelBase
         string text;
         if (st.Rel == Relationship.Allied)
         {
-            text = "Friend of our people. What do you need?";
+            text = "Friend of our people. Our fighters fly with you. What do you need?";
             options.Add(("Repair my ship", () => { S.ShipHull = S.ShipMaxHull; Hud.ShowMessage("Ship hull fully repaired", new Color(0.5f, 1f, 0.5f)); Dialogue.Close(); }));
             options.Add(("Resupply me", () => { Player.Weapons.RefillAll(); Player.Heal(100); Player.CurePoison(); Hud.ShowMessage("Ammo refilled, health restored", new Color(0.5f, 1f, 0.5f)); Dialogue.Close(); }));
-            options.Add((st.FightersFollowing ? "Your fighters can stay here" : "Send fighters with me", () => { st.FightersFollowing = !st.FightersFollowing; Hud.ShowMessage(st.FightersFollowing ? "Fighters will follow you" : "Fighters will hold the settlement"); Dialogue.Close(); }));
         }
         else if (_rec.TaskAccepted && AllCleared())
         {
@@ -273,6 +327,20 @@ public partial class PlanetLevel : LevelBase
         _ship.SetHatchEnabled(true);
         Hud.ShowCenter(_info.Name.ToUpper(), 3f);
         if (crashed) Hud.ShowMessage("Crash landing! Hull damaged. Deploy legs next time.", new Color(1f, 0.5f, 0.3f));
+
+        // Escorts set down around the ship and the troops climb out.
+        var colors = EscortWing.SquadColors(S);
+        var spots = SquadSpots(colors.Count);
+        if (StartLanded) _wing.SetShips(colors);
+        _wing.LandAt(spots, StartLanded ? 0.05f : 2.5f, () => SpawnSquad(spots));
+        if (colors.Count > 0) Hud.ShowMessage($"Your squad of {S.TotalTroops} is landing with you", new Color(0.6f, 0.9f, 1f));
+
+        // A species you've allied with elsewhere trusts you on sight.
+        if (_settlement != null && _settlement.Rel == Relationship.Allied && !_rec.TroopsJoined)
+        {
+            Hud.ShowMessage($"The {_settlement.Name} know you as an ally. They trust you and will follow you.", new Color(0.5f, 1f, 0.5f));
+            RecruitSettlement();
+        }
         UpdateObjective();
         Player.SyncToState(S);
         S.Save();
@@ -289,6 +357,7 @@ public partial class PlanetLevel : LevelBase
             obj += $"\n{_settlement.Name}: {_settlement.Rel}";
             if (_settlement.Rel == Relationship.Neutral && !_rec.TaskAccepted) obj += " (find their leader)";
         }
+        obj += $"\nSquad: {S.TotalTroops} allied troops";
         obj += "\nReturn to your ship to leave";
         Hud.SetObjective(obj);
     }
@@ -301,6 +370,11 @@ public partial class PlanetLevel : LevelBase
         Player.Visible = false;
         Player.ProcessMode = ProcessModeEnum.Disabled;
         Hud.Visible = false;
+        // Troops board their fighters and fly off with the player.
+        foreach (var n in GetTree().GetNodesInGroup("npcs"))
+            if (n is FactionNpc { IsTroop: true } t) t.QueueFree();
+        _wing.SetShips(EscortWing.SquadColors(S));
+        _wing.Follow(_ship);
         _ship.TakeOff(() => Main.I.ShowStarMap());
     }
 

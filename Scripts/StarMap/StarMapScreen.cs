@@ -16,15 +16,18 @@ public partial class StarMapScreen : Control
     GameState S => Main.State;
 
     Camera3D _cam;
-    Node3D _world, _selRing, _curRing;
+    Node3D _world, _selRing, _curRing, _fleet;
+    Ship.EscortWing _wing;
     MeshInstance3D _route;
     ColorRect _flash;
     readonly List<Node3D> _planets = new();
     readonly List<Label3D> _labels = new();
+    readonly Dictionary<int, Node3D> _enemyMarkers = new();
 
     Vector3 _focus, _focusTarget;
     float _yaw = 0.6f, _pitch = -0.55f, _dist = 260f, _distTarget = 260f;
     int _selected = -1;
+    int _selectedShip = -1;
     bool _dragging;
     float _warpT = -1f;
     int _warpTarget = -1;
@@ -70,6 +73,8 @@ public partial class StarMapScreen : Control
         BuildScene();
         _cam.MakeCurrent();
         UpdateCamera();
+        UpdateFleet(G.Stars[S.CurrentStar].Position, _selected, 1f);
+        _wing.SetShips(Ship.EscortWing.SquadColors(S));
 
         _flash = new ColorRect { Color = new Color(0.8f, 0.9f, 1f, 0f), MouseFilter = MouseFilterEnum.Ignore };
         _flash.SetAnchorsPreset(LayoutPreset.FullRect);
@@ -172,6 +177,45 @@ public partial class StarMapScreen : Control
         _curRing = MakeRing(new Color(1f, 0.8f, 0.3f));
         _route = new MeshInstance3D { CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         _world.AddChild(_route);
+
+        // The player's ship, with allied escort fighters flying in formation behind it.
+        _fleet = new Node3D();
+        _world.AddChild(_fleet);
+        var hull = Mat.Emissive(new Color(0.75f, 0.8f, 0.85f), 0.6f);
+        Mat.Box(_fleet, new Vector3(1.4f, 0.7f, 3.2f), Vector3.Zero, hull);
+        Mat.Box(_fleet, new Vector3(4f, 0.12f, 1.2f), new Vector3(0, 0, 0.6f), Mat.Emissive(new Color(0.9f, 0.5f, 0.1f), 1.2f));
+        Mat.Sphere(_fleet, 0.35f, new Vector3(0, 0, 1.7f), Mat.Emissive(new Color(0.3f, 0.7f, 1f), 4f));
+        _wing = new Ship.EscortWing { Target = _fleet, Spacing = 2.6f, ShipScale = 0.45f, FollowRate = 8f };
+        _world.AddChild(_wing);
+        foreach (var ship in G.EnemyShips)
+        {
+            if (!ship.Boardable || S.DestroyedEnemyShips.Contains(ship.Id)) continue;
+            var marker = new Node3D { Position = ship.MapPosition };
+            _world.AddChild(marker);
+            var model = new Node3D { Scale = Vector3.One * 0.2f };
+            marker.AddChild(model);
+            Ship.EnemyShip.BuildModel(model, ship);
+            marker.AddChild(new Label3D
+            {
+                Text = ship.Name, Position = new Vector3(0, 5, 0),
+                Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+                Modulate = new Color(1f, 0.45f, 0.25f), NoDepthTest = true,
+                FontSize = 28, OutlineSize = 6, FixedSize = true, PixelSize = 0.0012f,
+            });
+            _enemyMarkers.Add(ship.Id, marker);
+        }
+    }
+
+    /// <summary>Park the fleet just above a position, nose pointed at the target world.</summary>
+    void UpdateFleet(Vector3 at, int facing, float dt)
+    {
+        var pos = at + Vector3.Up * 9f;
+        var dir = facing >= 0 ? G.Stars[facing].Position + Vector3.Up * 9f - pos : Vector3.Zero;
+        dir.Y = Mathf.Clamp(dir.Y, -dir.Length() * 0.5f, dir.Length() * 0.5f);
+        var basis = _fleet.GlobalBasis;
+        if (dir.LengthSquared() > 1f)
+            basis = basis.Slerp(Basis.LookingAt(dir.Normalized(), Vector3.Up), Mathf.Min(1f, dt * 5f));
+        _fleet.GlobalTransform = new Transform3D(basis.Orthonormalized(), pos);
     }
 
     Node3D MakeRing(Color c)
@@ -271,10 +315,22 @@ public partial class StarMapScreen : Control
 
         float time = Time.GetTicksMsec() / 1000f;
         foreach (var p in _planets) p.GetChild<Node3D>(0).RotateY(dt * 0.3f);
-        PlaceRing(_selRing, _selected, 1.6f);
+        if (_selectedShip >= 0)
+        {
+            _selRing.Visible = true;
+            _selRing.GlobalTransform = new Transform3D(_cam.GlobalBasis.Scaled(Vector3.One * 8f),
+                G.EnemyShips[_selectedShip].MapPosition);
+        }
+        else PlaceRing(_selRing, _selected, 1.6f);
         PlaceRing(_curRing, S.CurrentStar, 2.0f + Mathf.Sin(time * 3f) * 0.1f);
+        if (_warpT >= 0)
+        {
+            float t = Mathf.SmoothStep(0, 1, Mathf.Clamp(_warpT / 1.6f, 0, 1));
+            UpdateFleet(G.Stars[S.CurrentStar].Position.Lerp(G.Stars[_warpTarget].Position, t), _warpTarget, dt);
+        }
+        else UpdateFleet(G.Stars[S.CurrentStar].Position, _selected != S.CurrentStar ? _selected : -1, dt);
 
-        _footer.Text = $"Seed {S.Seed}   |   Worlds {G.Stars.Count}   |   Bug-occupied {Galaxy.BugWorldCount} (red rings)   |   Explored {S.ExploredStars.Count}/{G.Stars.Count}   |   Hull {S.ShipHull:0}/{S.ShipMaxHull:0}   |   Rotate: right-drag   Pan: WASD, Space/Ctrl   Zoom: wheel   Select: click (double-click to center)";
+        _footer.Text = $"Seed {S.Seed}   |   Worlds {G.Stars.Count}   |   Bug-occupied {Galaxy.BugWorldCount} (red rings)   |   Explored {S.ExploredStars.Count}/{G.Stars.Count}   |   Squad {S.TotalTroops}   |   Hull {S.ShipHull:0}/{S.ShipMaxHull:0}   |   Rotate: right-drag   Pan: WASD, Space/Ctrl   Zoom: wheel   Select: click (double-click to center)";
     }
 
     void UpdateCamera()
@@ -324,9 +380,24 @@ public partial class StarMapScreen : Control
             float d = sp.DistanceTo(screen);
             if (d < radiusPx && d < bestD) { bestD = d; best = s.Id; }
         }
-        if (best < 0) return;
-        _selected = best;
-        if (doubleClick) _focusTarget = G.Stars[best].Position;
+        int bestShip = -1;
+        foreach (var pair in _enemyMarkers)
+        {
+            var position = pair.Value.GlobalPosition;
+            if (_cam.IsPositionBehind(position)) continue;
+            float distance = _cam.UnprojectPosition(position).DistanceTo(screen);
+            float radius = Mathf.Max(18f, (_cam.UnprojectPosition(position + _cam.GlobalBasis.X * 6f) -
+                _cam.UnprojectPosition(position)).Length());
+            if (distance < radius && distance < bestD)
+            {
+                bestD = distance;
+                bestShip = pair.Key;
+            }
+        }
+        if (best < 0 && bestShip < 0) return;
+        _selectedShip = bestShip;
+        _selected = bestShip >= 0 ? G.EnemyShips[bestShip].Star : best;
+        if (doubleClick) _focusTarget = bestShip >= 0 ? G.EnemyShips[bestShip].MapPosition : G.Stars[best].Position;
         Sfx.Play2D(this, "ui", -6f);
         RefreshAll();
     }
@@ -365,9 +436,9 @@ public partial class StarMapScreen : Control
 
     void RefreshRoute()
     {
-        if (_selected < 0 || _selected == S.CurrentStar) { _route.Mesh = null; return; }
+        if (_selected < 0 || (_selected == S.CurrentStar && _selectedShip < 0)) { _route.Mesh = null; return; }
         var a = G.Stars[S.CurrentStar].Position;
-        var b = G.Stars[_selected].Position;
+        var b = _selectedShip >= 0 ? G.EnemyShips[_selectedShip].MapPosition : G.Stars[_selected].Position;
         var mesh = new ImmediateMesh();
         var mat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.4f, 1f, 0.4f), NoDepthTest = true };
         mesh.SurfaceBegin(Mesh.PrimitiveType.Lines, mat);
@@ -384,6 +455,20 @@ public partial class StarMapScreen : Control
     void RefreshPanel()
     {
         foreach (var c in _info.GetChildren()) c.QueueFree();
+        if (_selectedShip >= 0)
+        {
+            var ship = G.EnemyShips[_selectedShip];
+            _info.AddChild(Ui.Label($"ENEMY {ship.Name.ToUpper()}", 26, new Color(1f, 0.45f, 0.25f)));
+            _info.AddChild(Ui.Label($"Strength rank: {ship.Rank}/5 | Hull: {ship.Hull:0}", 16));
+            var description = Ui.Label("Teleport your ship into the nearby space battle. Approach the enemy ship to board it, defeat its crew and destabilize its reactor.", 16);
+            description.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            _info.AddChild(description);
+            int id = ship.Id;
+            _info.AddChild(Ui.Button("Teleport to battle", () => Main.I.EnterSpaceBattle(id), 20, 360));
+            _info.AddChild(Ui.Button("Center view", () => _focusTarget = ship.MapPosition, 16, 360));
+            _info.AddChild(Ui.Button("Save Game", () => Main.I.SaveGame(false), 16, 360));
+            return;
+        }
         if (_selected < 0) return;
         var star = G.Stars[_selected];
         var w = G.World(star.Id);
@@ -410,8 +495,20 @@ public partial class StarMapScreen : Control
             _info.AddChild(Ui.Label($"Biome: {w.Biome}   Threat: {new string('*', w.Threat)}", 16));
             _info.AddChild(Ui.Label($"Occupied by: {Galaxy.FactionName(w.Faction)}", 16));
             _info.AddChild(Ui.Label($"Status: {rel}{(rec != null && rec.Visited ? "   (visited)" : "")}", 16, RelColor(rel)));
+            if (w.Faction != FactionId.Bugs && S.AlliedFactions.Contains((int)w.Faction) && rel == Relationship.Allied)
+            {
+                var l = Ui.Label(rec != null && rec.TroopsJoined ? "Their fighters already fly with you." : "Allied species: they will trust you on arrival and their fighters will join you.", 15, new Color(0.5f, 1f, 0.5f));
+                l.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+                _info.AddChild(l);
+            }
             if (rec != null && rec.ClearedOutposts.Count > 0) _info.AddChild(Ui.Label($"Bug outposts cleared: {rec.ClearedOutposts.Count}", 16, new Color(1f, 0.8f, 0.4f)));
             if (here) _info.AddChild(Ui.Button($"Land on {w.Name}", () => Main.I.LandOn(w.Star, w.Index, false), 18, 360));
+            foreach (var ship in G.EnemyShips)
+            {
+                if (ship.Star != star.Id || S.DestroyedEnemyShips.Contains(ship.Id)) continue;
+                int id = ship.Id;
+                _info.AddChild(Ui.Button($"Battle: {ship.Name}", () => Main.I.EnterSpaceBattle(id), 16, 360));
+            }
         }
         if (!here)
         {
@@ -448,6 +545,7 @@ public partial class StarMapScreen : Control
         S.CurrentStar = _warpTarget;
         S.MarkExplored(_warpTarget);
         _selected = _warpTarget;
+        _selectedShip = -1;
         _focusTarget = G.Stars[_warpTarget].Position;
         S.Save();
         RefreshAll();

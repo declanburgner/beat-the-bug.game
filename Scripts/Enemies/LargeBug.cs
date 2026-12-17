@@ -76,8 +76,8 @@ public partial class LargeBug : MoltMasterBug
 
     public void ApplyThorns(PlayerController p)
     {
-        p.TakeDamage(new DamageInfo(6f, DamageType.Poison, this));
-        p.ApplyDot(DamageType.Poison, 4f, 4f);
+        p.TakeDamage(new DamageInfo(6f * DamageMultiplier, DamageType.Poison, this));
+        p.ApplyDot(DamageType.Poison, 4f * DamageMultiplier, 4f);
         PlayerHud.Current?.ShowMessage("Poisoned by back spikes!", new Color(0.6f, 1f, 0.3f));
     }
 

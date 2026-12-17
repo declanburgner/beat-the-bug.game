@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="WeaponStats" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Data/WeaponStats.cs" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+Id = "bazooka"
+DisplayName = "Bazooka"
+Kind = 2
+Slot = 5
+AmmoType = "rockets"
+Damage = 400.0
+FireRate = 0.5
+Range = 150.0
+MagazineSize = 1
+ReloadTime = 2.5
+Automatic = false
+TracerColor = Color(1, 0.5, 0.1, 1)
+BodyColor = Color(0.25, 0.35, 0.15, 1)

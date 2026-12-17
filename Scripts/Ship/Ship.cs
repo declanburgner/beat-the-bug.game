@@ -143,7 +143,7 @@ public partial class Ship : AnimatableBody3D, IDamageable
         _turret.LookAt(_turret.GlobalPosition + globalDir, up);
     }
 
-    public void UpdateTurret(float dt, bool firing, Vector3 dir)
+    public void UpdateTurret(float dt, bool firing, Vector3 dir, bool bombardment = false)
     {
         _turretCd -= dt;
         AimTurret(dir);
@@ -152,7 +152,7 @@ public partial class Ship : AnimatableBody3D, IDamageable
             _turretCd = 0.1f;
             TurretHeat += 0.07f;
             if (TurretHeat >= 1f) { TurretHeat = 1f; TurretOverheated = true; }
-            FireTurret(dir);
+            FireTurret(dir, bombardment);
         }
         else if (!firing || TurretOverheated)
         {
@@ -161,10 +161,10 @@ public partial class Ship : AnimatableBody3D, IDamageable
         }
     }
 
-    void FireTurret(Vector3 dir)
+    void FireTurret(Vector3 dir, bool bombardment)
     {
         var from = CockpitCamera.GlobalPosition;
-        var end = from + dir * 600f;
+        var end = from + dir * (bombardment ? 3000f : 600f);
         var hit = Damage.Ray(this, from, end, Layers.World | Layers.Enemy | Layers.Projectile | Layers.Npc, GetRid());
         if (hit.Count > 0)
         {
@@ -173,6 +173,15 @@ public partial class Ship : AnimatableBody3D, IDamageable
             float mul = Main.State?.TurretDamageMul ?? 1f;
             if (d != null && d.IsAlive) d.TakeDamage(new DamageInfo(22f * mul, DamageType.Normal, this, end, dir));
             else Fx.Burst(this, end, new Color(0.9f, 0.7f, 0.4f), 8, 6f, 0.1f, 0.6f);
+            if (bombardment)
+            {
+                var terrain = Damage.FindInParents<World.Terrain>(hit["collider"].AsGodotObject() as Node);
+                if (terrain != null)
+                {
+                    const float radius = 15f * 0.3048f;
+                    Fx.CraterExplosion(this, terrain, end, radius);
+                }
+            }
         }
         Fx.Tracer(this, _muzzle.GlobalPosition, end, new Color(1f, 0.85f, 0.4f), 0.08f);
         Sfx.Play2D(this, "turret", -6f);

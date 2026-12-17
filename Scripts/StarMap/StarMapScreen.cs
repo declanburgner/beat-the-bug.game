@@ -6,7 +6,7 @@ using Godot;
 namespace BeatTheBug.StarMap;
 
 /// <summary>
-/// 3D seeded star map: 50 worlds spread through a galactic disc, 25 occupied by bugs.
+/// 3D seeded star map: 25 worlds spread through a galactic disc, 12 occupied by bugs.
 /// Orbit with right-drag, pan with WASD (Space/Ctrl for up/down), zoom with the wheel, click to select.
 /// Unexplored worlds are unlabeled.
 /// </summary>

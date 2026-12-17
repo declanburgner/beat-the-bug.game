@@ -39,20 +39,31 @@ public partial class BoardingLevel : LevelBase
         if (!S.DefeatedShipCrew.TryGetValue(ShipId, out var defeated))
             S.DefeatedShipCrew[ShipId] = defeated = new List<int>();
         int count = info.CrewCount;
-        for (int i = 0; i < count; i++)
+        for (int i = 0; i < count - 1; i += BugSpawner.LivingLimit)
         {
-            if (defeated.Contains(i)) continue;
-            var position = info.CrewPosition(i);
-            BugBase bug = i == count - 1
-                ? AddBug<LargeBug>(position, 3)
-                : i % 3 == 0 ? AddBug<MidBug>(position, 3) : AddBug<Whimp>(position + Vector3.Up, 3);
-            _crew.Add(bug);
-            int crewId = i;
-            bug.Died += _ =>
+            int start = i, end = Mathf.Min(i + BugSpawner.LivingLimit, count - 1);
+            int first = start;
+            while (first < end && defeated.Contains(first)) first++;
+            if (first == end) continue;
+            var spawner = new BugSpawner
             {
-                if (!defeated.Contains(crewId)) defeated.Add(crewId);
-                UpdateObjective();
+                Tier = info.Class == EnemyShipClass.HabitationShip ? SpawnerTier.Red
+                    : info.Class == EnemyShipClass.FactoryShip ? SpawnerTier.Green : SpawnerTier.Yellow,
+                Position = info.CrewPosition(first), PatrolRadius = 3f,
             };
+            RegisterCrew(spawner);
+            spawner.Died += _ =>
+            {
+                for (int id = start; id < end; id++)
+                    if (!defeated.Contains(id)) defeated.Add(id);
+            };
+            AddChild(spawner);
+        }
+        if (!defeated.Contains(count - 1))
+        {
+            var boss = AddBug<LargeBug>(info.CrewPosition(count - 1), 3);
+            RegisterCrew(boss);
+            boss.Died += _ => defeated.Add(count - 1);
         }
         AddChild(new ShipTerminal
         {
@@ -68,11 +79,23 @@ public partial class BoardingLevel : LevelBase
         UpdateObjective();
     }
 
+    void RegisterCrew(BugBase bug)
+    {
+        _crew.Add(bug);
+        if (bug is BugSpawner spawner) spawner.Spawned += RegisterCrew;
+        bug.Died += b =>
+        {
+            _crew.Remove(b);
+            UpdateObjective();
+        };
+        UpdateObjective();
+    }
+
     void UpdateObjective()
     {
         int remaining = 0;
         foreach (var bug in _crew) if (bug.IsAlive) remaining++;
-        Hud.SetObjective($"Crew remaining: {remaining}\nClear the crew, then destabilize the reactor at the far end.\nThe entry terminal teleports you back to your ship.");
+        Hud.SetObjective($"Crew and spawners remaining: {remaining}\nDestroy the spawners and crew, then destabilize the reactor.\nThe entry terminal teleports you back to your ship.");
     }
 
     void Destabilize()
@@ -81,7 +104,7 @@ public partial class BoardingLevel : LevelBase
         foreach (var bug in _crew)
             if (bug.IsAlive)
             {
-                Hud.ShowMessage("Defeat the ship's crew before destabilizing its reactor.", Colors.Yellow);
+                Hud.ShowMessage("Destroy the ship's spawners and remaining crew first.", Colors.Yellow);
                 return;
             }
         _leaving = true;

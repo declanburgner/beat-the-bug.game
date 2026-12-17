@@ -11,7 +11,7 @@ public partial class PlayerHud : CanvasLayer
     public static PlayerHud Current { get; private set; }
 
     ProgressBar _health, _heat, _boss;
-    Label _healthText, _status, _weapon, _ammo, _weaponExtra, _interact, _objective, _hint, _center, _bossName;
+    Label _healthText, _status, _weapon, _ammo, _weaponExtra, _interact, _objective, _hint, _center, _bossName, _score;
     VBoxContainer _messages;
     ColorRect _damage;
     float _hintT, _centerT;
@@ -65,6 +65,9 @@ public partial class PlayerHud : CanvasLayer
         _objective = Ui.Label("", 18, new Color(0.8f, 0.9f, 1f));
         _objective.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         Ui.Place(_objective, root, 0f, 0f, new Vector2(30, 20), new Vector2(520, 80));
+        _score = Ui.Label("", 22, new Color(1f, 0.85f, 0.4f));
+        _score.HorizontalAlignment = HorizontalAlignment.Right;
+        Ui.Place(_score, root, 1f, 0f, new Vector2(-330, 20), new Vector2(300, 30));
 
         _hint = Ui.Label("", 20, new Color(0.9f, 1f, 0.8f));
         _hint.HorizontalAlignment = HorizontalAlignment.Center;
@@ -90,6 +93,7 @@ public partial class PlayerHud : CanvasLayer
     public override void _Process(double delta)
     {
         float dt = (float)delta;
+        _score.Text = $"Score: {Main.State?.Score ?? 0:0.#} | Respawn: 50";
         var c = _damage.Color;
         _damage.Color = new Color(c.R, c.G, c.B, Mathf.MoveToward(c.A, 0, dt * 1.5f));
         if (_hintT > 0 && (_hintT -= dt) <= 0) _hint.Text = "";

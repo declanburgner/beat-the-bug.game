@@ -2,7 +2,7 @@ using Godot;
 
 namespace BeatTheBug.Data;
 
-public enum WeaponKind { Flamethrower, Hitscan }
+public enum WeaponKind { Flamethrower, Hitscan, Rocket, Cutlass }
 
 [GlobalClass]
 public partial class WeaponStats : Resource

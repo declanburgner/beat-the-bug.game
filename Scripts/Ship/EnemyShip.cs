@@ -65,9 +65,12 @@ public partial class EnemyShip : AnimatableBody3D, IDamageable
         Move(dt);
         _fireTime -= dt;
         if (_fireTime > 0 || GlobalPosition.DistanceTo(Target.GlobalPosition) > 500f) return;
-        _fireTime = 3f / Mathf.Sqrt(Info.Rank);
         var from = GlobalPosition + GlobalBasis * new Vector3(0, Info.Length * 0.13f, -Info.Length * 0.52f);
-        var end = Target.GlobalPosition;
+        var forward = -GlobalBasis.Z.Normalized();
+        var toTarget = Target.GlobalPosition - from;
+        if (toTarget.Dot(forward) <= 0 || toTarget.Normalized().Dot(forward) < Mathf.Cos(Mathf.DegToRad(10f))) return;
+        _fireTime = 3f / Mathf.Sqrt(Info.Rank);
+        var end = from + forward * 500f;
         var hit = Damage.Ray(this, from, end, Layers.Ship | Layers.Enemy, GetRid());
         if (hit.Count > 0)
         {

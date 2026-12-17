@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="WeaponStats" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Data/WeaponStats.cs" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+Id = "flame_flamberge"
+DisplayName = "Flame Flamberge"
+Kind = 3
+Slot = 7
+AmmoType = ""
+Damage = 100.0
+FireRate = 2.0
+Range = 3.0
+MagazineSize = 0
+Automatic = false
+DotDps = 20.0
+DotDuration = 0.5
+TracerColor = Color(1, 0.141, 0, 1)
+BodyColor = Color(0.863, 0.078, 0.235, 1)

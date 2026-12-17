@@ -103,6 +103,8 @@ public static class Sfx
                 return Build(0.45f, t => { float c = (t * 33f) % 1f; return c < 0.25f ? Noise() * Sin(t, 2600) * (1 - c * 4) * 0.7f : 0f; });
             case "screech":
                 return Build(0.9f, t => { float env = Mathf.Min(t * 10, 1) * Mathf.Exp(-t * 2.5f); return (Saw(t, 85 + 20 * Sin(t, 7)) * 0.6f + Noise() * 0.4f) * env; });
+            case "squirrel_roar":
+                return Build(0.6f, t => (Saw(t, 160 + 45 * Sin(t, 12)) * 0.5f + Noise() * 0.3f) * Mathf.Min(t * 25, 1) * Mathf.Exp(-t * 5));
             case "hit":
                 return Build(0.09f, t => Noise() * Mathf.Exp(-t * 45) * 0.7f);
             case "squish":

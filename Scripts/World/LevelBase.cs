@@ -92,12 +92,22 @@ public abstract partial class LevelBase : Node3D, ILevel
 
     public void OnPlayerDied()
     {
+        bool respawn = S.TryPayForRespawn();
+        SyncToState();
+        S.Save();
         GetTree().CreateTimer(2.5, false).Timeout += () =>
         {
             if (!IsInstanceValid(this) || Player == null) return;
+            if (!respawn)
+            {
+                Main.I.GameOver("You need 50 score to respawn. Your run has ended.");
+                return;
+            }
             var (pos, yaw) = RespawnPoint();
             Player.Respawn(pos, yaw);
-            Hud?.ShowMessage("Respawned.", new Color(0.7f, 0.9f, 1f));
+            SyncToState();
+            S.Save();
+            Hud?.ShowMessage("Respawned (-50 score).", new Color(0.7f, 0.9f, 1f));
             foreach (var n in GetTree().GetNodesInGroup("bugs"))
                 if (n is BugBase b && b.GlobalPosition.DistanceTo(pos) < 12f) b.Knockback((b.GlobalPosition - pos).Normalized() * 20f);
         };

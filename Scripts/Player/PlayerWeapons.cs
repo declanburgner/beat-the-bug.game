@@ -60,6 +60,11 @@ public partial class PlayerWeapons : Node3D
         var w = Database.Weapon(id);
         if (Has(id))
         {
+            if (w.Kind == WeaponKind.Cutlass)
+            {
+                PlayerHud.Current?.ShowMessage($"Already carrying {w.DisplayName}", new Color(0.8f, 0.9f, 0.6f));
+                return;
+            }
             AddReserve(w.AmmoType, Mathf.Max(w.MagazineSize, 60));
             PlayerHud.Current?.ShowMessage($"+{w.DisplayName} ammo", new Color(0.8f, 0.9f, 0.6f));
             return;
@@ -67,7 +72,8 @@ public partial class PlayerWeapons : Node3D
         _owned.Add(w);
         S.Weapons.Add(id);
         SetMag(w, w.MagazineSize);
-        AddReserve(w.AmmoType, w.MagazineSize * 2 + (w.AmmoType == "fuel" ? 200 : 0));
+        if (w.Kind != WeaponKind.Cutlass)
+            AddReserve(w.AmmoType, w.MagazineSize * 2 + (w.AmmoType == "fuel" ? 200 : 0));
         SortOwned();
         Switch(_owned.IndexOf(w));
         PlayerHud.Current?.ShowMessage($"Picked up {w.DisplayName}! [{InputSetup.Describe($"weapon_{w.Slot}")}]", new Color(1f, 0.85f, 0.3f));
@@ -84,6 +90,7 @@ public partial class PlayerWeapons : Node3D
     {
         foreach (var w in _owned)
         {
+            if (w.Kind == WeaponKind.Cutlass) continue;
             S.Reserve[w.AmmoType] = Database.MaxReserve(w.AmmoType);
             if (w.MagazineSize > 0) SetMag(w, w.MagazineSize);
         }
@@ -118,6 +125,19 @@ public partial class PlayerWeapons : Node3D
         _viewmodel.AddChild(_muzzle);
         switch (w.Id)
         {
+            case "flame_flamberge":
+                BuildFlambergeModel(_viewmodel, w);
+                break;
+            case "bazooka":
+                Mat.Cylinder(_viewmodel, 0.12f, 0.14f, 0.95f, new Vector3(0, 0.03f, -0.15f), body, new Vector3(90, 0, 0));
+                Mat.Box(_viewmodel, new Vector3(0.07f, 0.18f, 0.12f), new Vector3(0, -0.12f, 0), dark);
+                _muzzle.Position = new Vector3(0, 0.03f, -0.65f);
+                break;
+            case "laser_cutlass":
+                Mat.Cylinder(_viewmodel, 0.035f, 0.035f, 0.22f, Vector3.Zero, dark);
+                Mat.Box(_viewmodel, new Vector3(0.25f, 0.035f, 0.1f), new Vector3(0, 0.12f, 0), body);
+                Mat.Box(_viewmodel, new Vector3(0.055f, 0.65f, 0.025f), new Vector3(0, 0.46f, 0), Mat.Emissive(w.TracerColor, 4f));
+                break;
             case "flamethrower":
                 Mat.Cylinder(_viewmodel, 0.09f, 0.09f, 0.4f, new Vector3(0, -0.02f, 0.05f), body, new Vector3(90, 0, 0));
                 Mat.Cylinder(_viewmodel, 0.03f, 0.04f, 0.45f, new Vector3(0, 0.02f, -0.35f), dark, new Vector3(90, 0, 0));
@@ -151,7 +171,7 @@ public partial class PlayerWeapons : Node3D
     public override void _UnhandledInput(InputEvent e)
     {
         if (Player == null || !Player.InputEnabled) return;
-        for (int slot = 1; slot <= 4; slot++)
+        for (int slot = 1; slot <= 7; slot++)
             if (e.IsActionPressed($"weapon_{slot}"))
             {
                 int idx = _owned.FindIndex(w => w.Slot == slot);
@@ -174,9 +194,17 @@ public partial class PlayerWeapons : Node3D
         bool canAct = Player.InputEnabled && Player.IsAlive;
 
         if (w.Kind == WeaponKind.Flamethrower) UpdateFlamethrower(w, dt, canAct);
+        else if (w.Kind == WeaponKind.Cutlass)
+        {
+            if (canAct && (Input.IsActionJustPressed("fire") || Input.IsActionJustPressed("melee")) && _cooldown <= 0)
+            {
+                _cooldown = 1f / w.FireRate;
+                Melee(w);
+            }
+        }
         else UpdateGun(w, dt, canAct);
 
-        if (canAct && Input.IsActionJustPressed("melee") && _meleeCd <= 0) Melee();
+        if (w.Kind != WeaponKind.Cutlass && canAct && Input.IsActionJustPressed("melee") && _meleeCd <= 0) Melee();
 
         AnimateViewmodel(dt);
         UpdateHud(w);
@@ -282,6 +310,13 @@ public partial class PlayerWeapons : Node3D
         string snd = w.Id switch { "scattergun" => "shotgun", "spike_launcher" => "spike", _ => "pulse" };
         Sfx.Play2D(this, snd, -4f);
         Fx.Flash(this, _muzzle.GlobalPosition, w.TracerColor, 2f, 5f, 0.06f);
+        if (w.Kind == WeaponKind.Rocket)
+        {
+            var rocket = new PlayerRocket { Shooter = Player, Direction = -b.Z, DamageAmount = w.Damage, MaxRange = w.Range };
+            Fx.Root(Player).AddChild(rocket);
+            rocket.GlobalPosition = origin;
+            return;
+        }
         for (int i = 0; i < Mathf.Max(1, w.Pellets); i++)
         {
             var off = new Vector2(GD.Randf() * 2 - 1, GD.Randf() * 2 - 1).LimitLength(1f) * spread;
@@ -303,7 +338,22 @@ public partial class PlayerWeapons : Node3D
         }
     }
 
-    void Melee()
+    public static void BuildFlambergeModel(Node3D parent, WeaponStats weapon)
+    {
+        var hilt = Mat.Color(weapon.BodyColor, 0.4f, 0.5f);
+        var blade = Mat.Emissive(weapon.TracerColor, 4f);
+        Mat.Cylinder(parent, 0.035f, 0.035f, 0.22f, Vector3.Zero, hilt, new Vector3(90, 0, 0));
+        Mat.Box(parent, new Vector3(0.28f, 0.04f, 0.06f), new Vector3(0, 0, -0.14f), hilt);
+        for (int i = 0; i < 12; i++)
+        {
+            float z = -0.18f - i * 0.06f;
+            float x = Mathf.Sin(i * Mathf.Pi / 2f) * 0.025f;
+            float width = 0.065f * (1f - i / 15f);
+            Mat.Box(parent, new Vector3(width, 0.025f, 0.085f), new Vector3(x, 0, z), blade);
+        }
+    }
+
+    void Melee(WeaponStats meleeWeapon = null)
     {
         _meleeCd = 0.6f;
         _meleeSwing = 1f;
@@ -311,17 +361,21 @@ public partial class PlayerWeapons : Node3D
         var cam = Player.Camera;
         var fwd = -cam.GlobalBasis.Z;
         Node3D best = null;
-        float bestD = 2.6f;
+        float bestD = meleeWeapon?.Range ?? 2.6f;
+        float facing = meleeWeapon?.Id == "flame_flamberge" ? 0.94f : 0.5f;
         foreach (var n in GetTree().GetNodesInGroup("damageable"))
         {
             if (n is not Node3D t || n is not IDamageable d || !d.IsAlive) continue;
+            if (meleeWeapon != null && (n == Player || !Damage.HasLineOfSight(Player, cam.GlobalPosition, Damage.AimPoint(t)))) continue;
             var to = Damage.AimPoint(t) - cam.GlobalPosition;
             float dist = to.Length() - Damage.Radius(t);
-            if (dist < bestD && to.Normalized().Dot(fwd) > 0.5f) { best = t; bestD = dist; }
+            if (dist < bestD && to.Normalized().Dot(fwd) > facing) { best = t; bestD = dist; }
         }
         if (best is IDamageable target)
         {
-            target.TakeDamage(new DamageInfo(35f, DamageType.Melee, Player, Damage.AimPoint(best), fwd));
+            target.TakeDamage(new DamageInfo((meleeWeapon?.Damage ?? 35f) / 3f, DamageType.Melee, Player, Damage.AimPoint(best), fwd));
+            if (target.IsAlive && meleeWeapon != null && meleeWeapon.DotDps > 0)
+                target.ApplyDot(DamageType.Fire, meleeWeapon.DotDps / 3f, meleeWeapon.DotDuration);
             if (best is BugBase bug) bug.Knockback(new Vector3(fwd.X, 0, fwd.Z).Normalized() * 7f);
             if (best is LargeBug lb) lb.ApplyThorns(Player);
         }
@@ -337,13 +391,20 @@ public partial class PlayerWeapons : Node3D
         float reloadDip = _reloading ? 0.15f : 0f;
         _viewmodel.Position = new Vector3(0.28f + Mathf.Sin(_bobT) * 0.015f * bob, -0.26f + Mathf.Abs(Mathf.Cos(_bobT)) * 0.015f * bob - reloadDip, -0.5f + _kick * 0.06f);
         _viewmodel.Rotation = new Vector3(_kick * 0.08f + reloadDip, _meleeSwing * 0.9f, -_meleeSwing * 0.6f);
+        if (Current?.Id == "flame_flamberge")
+        {
+            float jab = Mathf.Sin(_meleeSwing * Mathf.Pi);
+            _viewmodel.Position += new Vector3(-jab * 0.12f, jab * 0.08f, -jab * 0.45f);
+            _viewmodel.Rotation = new Vector3(-0.2f * (1f - jab), 0, 0);
+        }
     }
 
     void UpdateHud(WeaponStats w)
     {
         var hud = PlayerHud.Current;
         if (hud == null) return;
-        string ammo = w.Kind == WeaponKind.Flamethrower ? $"FUEL {Reserve("fuel")}" : $"{Mag(w)} / {Reserve(w.AmmoType)}";
+        string ammo = w.Kind == WeaponKind.Cutlass ? (_cooldown > 0 ? $"READY IN {_cooldown:0.0}s" : "READY")
+            : w.Kind == WeaponKind.Flamethrower ? $"FUEL {Reserve("fuel")}" : $"{Mag(w)} / {Reserve(w.AmmoType)}";
         string extra = _reloading ? "RELOADING..." : _overheated ? "OVERHEATED" : "";
         hud.SetWeapon(w.DisplayName, ammo, w.Kind == WeaponKind.Flamethrower ? _heat : -1f, extra);
     }

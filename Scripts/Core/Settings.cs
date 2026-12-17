@@ -12,6 +12,7 @@ public static class InputSetup
         ("jump", "Jump"), ("sprint", "Sprint / Air Brake"), ("crouch", "Crouch"), ("interact", "Interact"),
         ("fire", "Fire"), ("reload", "Reload"), ("melee", "Melee"),
         ("weapon_1", "Weapon 1"), ("weapon_2", "Weapon 2"), ("weapon_3", "Weapon 3"), ("weapon_4", "Weapon 4"),
+        ("weapon_5", "Weapon 5"), ("weapon_6", "Weapon 6"), ("weapon_7", "Weapon 7"),
         ("deploy_legs", "Deploy Landing Legs"),
     };
 
@@ -23,6 +24,8 @@ public static class InputSetup
         ["interact"] = Key(Godot.Key.E), ["fire"] = Mouse(MouseButton.Left), ["reload"] = Key(Godot.Key.R),
         ["melee"] = Key(Godot.Key.V), ["weapon_1"] = Key(Godot.Key.Key1), ["weapon_2"] = Key(Godot.Key.Key2),
         ["weapon_3"] = Key(Godot.Key.Key3), ["weapon_4"] = Key(Godot.Key.Key4), ["deploy_legs"] = Key(Godot.Key.G),
+        ["weapon_5"] = Key(Godot.Key.Key5), ["weapon_6"] = Key(Godot.Key.Key6),
+        ["weapon_7"] = Key(Godot.Key.Key7),
         ["pause"] = Key(Godot.Key.Escape),
     };
 

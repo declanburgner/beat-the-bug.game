@@ -13,8 +13,13 @@ public partial class Terrain : Node3D
     public ulong Seed;
     public Color Low = new(0.3f, 0.3f, 0.3f), High = new(0.5f, 0.5f, 0.5f);
     public readonly List<(Vector2 Center, float Radius)> Flats = new();
+    public List<TerrainCrater> Craters = new();
 
     float[] _h;
+    MeshInstance3D _visual;
+    HeightMapShape3D _collision;
+    bool _dirty;
+    float _rebuildCooldown;
     public float HalfSize => (Res - 1) / 2f;
 
     /// <summary>Computes heights. Must be called after Flats are set and before HeightAt.</summary>
@@ -41,6 +46,32 @@ public partial class Terrain : Node3D
                 if (edge > HalfSize - 12) h += (edge - (HalfSize - 12)) * 1.5f;
                 _h[z * Res + x] = h;
             }
+        foreach (var crater in Craters) ApplyCrater(crater);
+    }
+
+    public void Excavate(Vector3 worldImpact, float radius)
+    {
+        var local = ToLocal(worldImpact);
+        var crater = new TerrainCrater { X = local.X, Z = local.Z, Radius = radius };
+        Craters.Add(crater);
+        ApplyCrater(crater);
+        _dirty = true;
+    }
+
+    void ApplyCrater(TerrainCrater crater)
+    {
+        int minX = Mathf.Max(0, Mathf.CeilToInt(crater.X - crater.Radius + HalfSize));
+        int maxX = Mathf.Min(Res - 1, Mathf.FloorToInt(crater.X + crater.Radius + HalfSize));
+        int minZ = Mathf.Max(0, Mathf.CeilToInt(crater.Z - crater.Radius + HalfSize));
+        int maxZ = Mathf.Min(Res - 1, Mathf.FloorToInt(crater.Z + crater.Radius + HalfSize));
+        for (int z = minZ; z <= maxZ; z++)
+            for (int x = minX; x <= maxX; x++)
+            {
+                float distance = new Vector2(x - HalfSize - crater.X, z - HalfSize - crater.Z).Length();
+                if (distance >= crater.Radius) continue;
+                float falloff = 1f - distance * distance / (crater.Radius * crater.Radius);
+                _h[z * Res + x] -= crater.Radius * 0.45f * falloff * falloff;
+            }
     }
 
     public float HeightAt(float x, float z)
@@ -59,6 +90,29 @@ public partial class Terrain : Node3D
     public override void _Ready()
     {
         if (_h == null) Generate();
+        _visual = new MeshInstance3D
+        {
+            MaterialOverride = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.95f, CullMode = BaseMaterial3D.CullModeEnum.Disabled },
+        };
+        AddChild(_visual);
+        _collision = new HeightMapShape3D { MapWidth = Res, MapDepth = Res };
+        var body = new StaticBody3D { CollisionLayer = Layers.World, CollisionMask = 0 };
+        body.AddChild(new CollisionShape3D { Shape = _collision });
+        AddChild(body);
+        RebuildSurface();
+    }
+
+    public override void _Process(double delta)
+    {
+        _rebuildCooldown -= (float)delta;
+        if (!_dirty || _rebuildCooldown > 0) return;
+        RebuildSurface();
+        _dirty = false;
+        _rebuildCooldown = 0.2f;
+    }
+
+    void RebuildSurface()
+    {
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
         var rng = Rng.Create(Seed, 99);
@@ -82,12 +136,7 @@ public partial class Terrain : Node3D
                 st.AddIndex(a); st.AddIndex(b); st.AddIndex(c);
                 st.AddIndex(b); st.AddIndex(d); st.AddIndex(c);
             }
-        var mesh = st.Commit();
-        var mat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.95f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
-        AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = mat });
-
-        var body = new StaticBody3D { CollisionLayer = Layers.World, CollisionMask = 0 };
-        body.AddChild(new CollisionShape3D { Shape = new HeightMapShape3D { MapWidth = Res, MapDepth = Res, MapData = _h } });
-        AddChild(body);
+        _visual.Mesh = st.Commit();
+        _collision.MapData = _h;
     }
 }

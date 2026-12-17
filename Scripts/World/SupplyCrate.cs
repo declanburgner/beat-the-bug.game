@@ -15,7 +15,7 @@ public partial class SupplyCrate : StaticBody3D, IInteractable
     bool _opened;
     MeshInstance3D _lid;
 
-    public string Prompt => "Open supply crate";
+    public string Prompt => Contents == "supplies" ? "Open large supply crate" : "Open supply crate";
     public bool CanInteract => !_opened;
 
     public override void _Ready()
@@ -41,6 +41,12 @@ public partial class SupplyCrate : StaticBody3D, IInteractable
         var gold = new Color(1f, 0.85f, 0.4f);
         switch (Contents)
         {
+            case "supplies":
+                player.Heal(player.MaxHealth);
+                player.CurePoison();
+                player.Weapons.RefillAll();
+                hud?.ShowMessage("Health and ammo fully restored (poison cured)", new Color(0.5f, 1f, 0.5f));
+                break;
             case "health":
                 player.Heal(50);
                 player.CurePoison();
@@ -59,7 +65,7 @@ public partial class SupplyCrate : StaticBody3D, IInteractable
                 }
                 else
                 {
-                    int amount = Contents switch { "fuel" => 150, "cells" => 60, "shells" => 12, "spikes" => 15, _ => 20 };
+                    int amount = Contents switch { "fuel" => 150, "cells" => 60, "shells" => 12, "spikes" => 15, "rockets" => 3, _ => 20 };
                     int added = player.Weapons.AddReserve(Contents, amount);
                     hud?.ShowMessage($"+{added} {Contents}", gold);
                 }
@@ -76,6 +82,7 @@ public partial class SupplyCrate : StaticBody3D, IInteractable
         if (r < 0.65f) return "cells";
         if (r < 0.77f) return "shells";
         if (r < 0.9f) return "spikes";
+        if (r < 0.95f) return "rockets";
         return "upgrade";
     }
 

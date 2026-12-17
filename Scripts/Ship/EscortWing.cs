@@ -129,9 +129,11 @@ public partial class EscortWing : Node3D
         var root = new Node3D();
         AddChild(root);
         root.Scale = Vector3.One * ShipScale;
-        var hull = Mat.Color(new Color(0.5f, 0.52f, 0.55f), 0.45f, 0.6f);
+        var hullColor = faction == StarMap.Galaxy.FactionColor(StarMap.FactionId.Squirrels)
+            ? faction : new Color(0.5f, 0.52f, 0.55f);
+        var hull = Mat.Color(hullColor, 0.45f, 0.6f);
         var stripe = Mat.Color(faction, 0.5f, 0.2f);
-        var glow = Mat.Emissive(faction.Lightened(0.3f), 4f);
+        var glow = Mat.Emissive(new Color(0.2f, 0.55f, 1f), 4f);
         Mat.Box(root, new Vector3(1.1f, 0.6f, 3.4f), Vector3.Zero, hull);
         Mat.Add(root, new PrismMesh { Size = new Vector3(1.1f, 0.6f, 1.4f) }, new Vector3(0, 0, -2.4f), hull, new Vector3(-90, 0, 0));
         Mat.Box(root, new Vector3(4.2f, 0.12f, 1.3f), new Vector3(0, -0.05f, 0.6f), stripe);

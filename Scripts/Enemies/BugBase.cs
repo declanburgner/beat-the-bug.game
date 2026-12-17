@@ -20,6 +20,7 @@ public abstract partial class BugBase : CharacterBody3D, IDamageable
     public Node3D ForcedTarget { get; set; }
     public Node3D CurrentTarget => Target;
     public float PatrolRadius { get; set; } = 8f;
+    public BugSpawner Spawner { get; set; }
     public event Action<BugBase> Died;
 
     public Team Team => Team.Bug;
@@ -53,14 +54,10 @@ public abstract partial class BugBase : CharacterBody3D, IDamageable
         CollisionLayer = Layers.Enemy;
         CollisionMask = Layers.World | Layers.Player | Layers.Ship | Layers.Npc;
         float s = VisualScale;
-        AddChild(new CollisionShape3D
-        {
-            Shape = new CapsuleShape3D { Radius = 0.35f * s, Height = 1.9f * s },
-            Position = new Vector3(0, 0.95f * s, 0),
-        });
+        BuildCollision(s);
         Agent = new NavigationAgent3D { PathDesiredDistance = 1f, TargetDesiredDistance = 1f, Radius = 0.5f * s };
         AddChild(Agent);
-        Rig = BugVisuals.Build(this, Look, s);
+        Rig = BuildModel(s);
         if (Flying) MotionMode = MotionModeEnum.Floating;
         AddToGroup("bugs");
         AddToGroup("damageable");
@@ -68,6 +65,17 @@ public abstract partial class BugBase : CharacterBody3D, IDamageable
         _wander = Home;
         Rotation = new Vector3(0, Rng.RandfRange(0, Mathf.Tau), 0);
     }
+
+    protected virtual void BuildCollision(float scale)
+    {
+        AddChild(new CollisionShape3D
+        {
+            Shape = new CapsuleShape3D { Radius = 0.35f * scale, Height = 1.9f * scale },
+            Position = new Vector3(0, 0.95f * scale, 0),
+        });
+    }
+
+    protected virtual BugRig BuildModel(float scale) => BugVisuals.Build(this, Look, scale);
 
     public override void _PhysicsProcess(double delta)
     {
@@ -283,8 +291,8 @@ public abstract partial class BugBase : CharacterBody3D, IDamageable
         if (Rig.LegL != null) { Rig.LegL.Rotation = new Vector3(swing, 0, 0); Rig.LegR.Rotation = new Vector3(-swing, 0, 0); }
         float attack = Windup > 0 ? 1f - Windup / WindupTime : 0f;
         float raise = Windup > 0 ? Mathf.Lerp(-2.2f, 0.6f, attack * attack) : -swing * 0.5f;
-        Rig.ArmL.Rotation = new Vector3(raise, 0, 0.15f);
-        Rig.ArmR.Rotation = new Vector3(Windup > 0 ? raise : swing * 0.5f, 0, -0.15f);
+        if (Rig.ArmL != null) Rig.ArmL.Rotation = new Vector3(raise, 0, 0.15f);
+        if (Rig.ArmR != null) Rig.ArmR.Rotation = new Vector3(Windup > 0 ? raise : swing * 0.5f, 0, -0.15f);
         _flash = Mathf.MoveToward(_flash, 0, dt * 6f);
         Rig.Skin.Emission = new Color(1f, 0.25f, 0.1f) * _flash;
     }
@@ -307,7 +315,12 @@ public abstract partial class BugBase : CharacterBody3D, IDamageable
             Target = src;
             SetState(BugState.Alert);
         }
-        if (Health <= 0) Die();
+        if (Health <= 0)
+        {
+            Die();
+            if (info.Type == DamageType.Fire && info.Source is Player.PlayerController)
+                Achievements.RecordRoast();
+        }
     }
 
     public void ApplyDot(DamageType type, float dps, float duration)
@@ -320,7 +333,18 @@ public abstract partial class BugBase : CharacterBody3D, IDamageable
     void TickStatus(float dt)
     {
         float dmg = 0;
-        if (_burnT > 0) { _burnT -= dt; dmg += _burnDps * dt; }
+        if (_burnT > 0)
+        {
+            float burnDamage = _burnDps * Mathf.Min(dt, _burnT);
+            _burnT = Mathf.Max(0, _burnT - dt);
+            Health -= burnDamage;
+            if (Health <= 0)
+            {
+                Die();
+                Achievements.RecordRoast();
+                return;
+            }
+        }
         if (_poisonT > 0) { _poisonT -= dt; dmg += _poisonDps * dt; }
         bool burning = _burnT > 0;
         if (burning && _burnFx == null) _burnFx = Fx.Fire(this, new Vector3(0, 1f * VisualScale, 0), 0.5f * VisualScale, 16);
@@ -332,10 +356,20 @@ public abstract partial class BugBase : CharacterBody3D, IDamageable
         }
     }
 
-    public void Die()
+    public void Die(bool awardScore = true)
     {
         if (!IsAlive) return;
         State = BugState.Dead;
+        if (awardScore && Main.State is { RunEnded: false } state)
+            state.Score += this switch
+            {
+                Whimp => 5f,
+                MidBug => 15f,
+                LargeBug => 25f,
+                Molt { Master: MidBug } => 2.5f,
+                BugSpawner tower => tower.ScoreReward,
+                _ => 0f,
+            };
         _deathT = 0;
         Windup = 0;
         RemoveFromGroup("bugs");
@@ -354,7 +388,7 @@ public abstract partial class BugBase : CharacterBody3D, IDamageable
 
     protected virtual void OnDied() { }
 
-    void UpdateDeath(float dt)
+    protected virtual void UpdateDeath(float dt)
     {
         _deathT += dt;
         var v = Velocity;

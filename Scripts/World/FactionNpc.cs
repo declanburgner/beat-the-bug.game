@@ -20,21 +20,31 @@ public partial class FactionNpc : CharacterBody3D, IDamageable, IInteractable
     float _shootT, _scanT, _flash;
     StandardMaterial3D _body;
     Node3D _gun;
+    Node3D _squirrelHead;
+    float _biteAnimation;
+    float _strafeT, _strafeSide;
     readonly RandomNumberGenerator _rng = new();
 
     public Team Team => Team.Neutral;
     public bool IsAlive => Health > 0;
     public string Prompt => IsLeader ? $"Talk to {Settlement.Name} leader" : "Talk";
     public bool CanInteract => IsAlive && (IsTroop || Settlement.Rel != Relationship.Hostile);
+    public float AimHeight => IsSquirrel ? 0.5f : 1.2f;
     bool Hostile => !IsTroop && Settlement.Rel == Relationship.Hostile;
+    bool IsSquirrel => Settlement.Faction == FactionId.Squirrels;
 
     public override void _Ready()
     {
         _rng.Randomize();
+        if (IsSquirrel) _strafeSide = _rng.Randf() < 0.5f ? -1f : 1f;
         _home = GlobalPosition;
         CollisionLayer = Layers.Npc;
         CollisionMask = Layers.World | Layers.Player | Layers.Enemy | Layers.Ship;
-        AddChild(new CollisionShape3D { Shape = new CapsuleShape3D { Radius = 0.4f, Height = 1.8f }, Position = new Vector3(0, 0.9f, 0) });
+        AddChild(new CollisionShape3D
+        {
+            Shape = new CapsuleShape3D { Radius = IsSquirrel ? 0.22f : 0.4f, Height = IsSquirrel ? 0.85f : 1.8f },
+            Position = new Vector3(0, IsSquirrel ? 0.425f : 0.9f, 0),
+        });
         BuildModel();
         AddToGroup("damageable");
         AddToGroup("bug_targets");
@@ -43,12 +53,16 @@ public partial class FactionNpc : CharacterBody3D, IDamageable, IInteractable
 
     void BuildModel()
     {
+        if (IsSquirrel)
+        {
+            BuildSquirrelModel();
+            return;
+        }
         Color cloth, skin;
         float height = 1f;
         switch (Settlement.Faction)
         {
             case FactionId.Mantari: cloth = new Color(0.3f, 0.35f, 0.55f); skin = new Color(0.55f, 0.65f, 0.75f); height = 1.2f; break;
-            case FactionId.Scavengers: cloth = new Color(0.75f, 0.4f, 0.1f); skin = new Color(0.8f, 0.65f, 0.5f); break;
             default: cloth = new Color(0.25f, 0.4f, 0.6f); skin = new Color(0.85f, 0.7f, 0.55f); break;
         }
         if (IsLeader) cloth = cloth.Lightened(0.3f);
@@ -64,12 +78,37 @@ public partial class FactionNpc : CharacterBody3D, IDamageable, IInteractable
             Mat.Sphere(root, 0.06f, new Vector3(-0.07f, 1.83f, -0.14f), Mat.Color(Colors.Black, 0.1f));
             Mat.Sphere(root, 0.06f, new Vector3(0.07f, 1.83f, -0.14f), Mat.Color(Colors.Black, 0.1f));
         }
-        else if (Settlement.Faction == FactionId.Scavengers)
-            Mat.Box(root, new Vector3(0.3f, 0.12f, 0.1f), new Vector3(0, 1.8f, -0.14f), Mat.Emissive(new Color(1f, 0.3f, 0.1f), 1.5f));
         if (IsLeader) Mat.Box(root, new Vector3(0.5f, 0.06f, 0.4f), new Vector3(0, 1.98f, 0), Mat.Emissive(new Color(1f, 0.85f, 0.3f), 1f));
         _gun = new Node3D { Position = new Vector3(0.25f, 1.25f, -0.25f) };
         AddChild(_gun);
         Mat.Box(_gun, new Vector3(0.08f, 0.1f, 0.6f), Vector3.Zero, Mat.Color(new Color(0.15f, 0.15f, 0.15f), 0.5f, 0.6f));
+    }
+
+    void BuildSquirrelModel()
+    {
+        _body = new StandardMaterial3D
+        {
+            AlbedoColor = IsLeader ? new Color(0.65f, 0.35f, 0.12f) : new Color(0.45f, 0.23f, 0.08f),
+            EmissionEnabled = true, Emission = Colors.Black,
+        };
+        Mat.Sphere(this, 0.26f, new Vector3(0, 0.35f, 0), _body, new Vector3(0.8f, 1f, 1.4f));
+        Mat.Sphere(this, 0.23f, new Vector3(0, 0.65f, 0.35f), _body, new Vector3(1f, 1.8f, 1.2f));
+        foreach (float side in new[] { -1f, 1f })
+        {
+            Mat.Sphere(this, 0.09f, new Vector3(side * 0.16f, 0.1f, -0.12f), _body, new Vector3(1, 0.65f, 1.5f));
+            Mat.Sphere(this, 0.09f, new Vector3(side * 0.16f, 0.1f, 0.2f), _body);
+        }
+        _squirrelHead = new Node3D { Position = new Vector3(0, 0.62f, -0.26f) };
+        AddChild(_squirrelHead);
+        Mat.Sphere(_squirrelHead, 0.2f, Vector3.Zero, _body);
+        foreach (float side in new[] { -1f, 1f })
+        {
+            Mat.Sphere(_squirrelHead, 0.07f, new Vector3(side * 0.13f, 0.18f, 0), _body, new Vector3(0.7f, 1.4f, 0.8f));
+            Mat.Sphere(_squirrelHead, 0.035f, new Vector3(side * 0.11f, 0.04f, -0.17f), Mat.Color(Colors.Black));
+            Mat.Box(_squirrelHead, new Vector3(0.035f, 0.08f, 0.035f), new Vector3(side * 0.025f, -0.08f, -0.2f), Mat.Color(Colors.Ivory));
+        }
+        if (IsLeader)
+            Mat.Box(_squirrelHead, new Vector3(0.2f, 0.04f, 0.15f), Vector3.Up * 0.2f, Mat.Color(new Color(1f, 0.5f, 0.05f)));
     }
 
     public override void _PhysicsProcess(double delta)
@@ -80,6 +119,11 @@ public partial class FactionNpc : CharacterBody3D, IDamageable, IInteractable
         _scanT -= dt;
         _flash = Mathf.MoveToward(_flash, 0, dt * 5f);
         _body.Emission = new Color(1, 0.2f, 0.1f) * _flash;
+        if (IsSquirrel)
+        {
+            _biteAnimation = Mathf.MoveToward(_biteAnimation, 0, dt * 5);
+            _squirrelHead.Position = new Vector3(0, 0.62f, -0.26f - Mathf.Sin(_biteAnimation * Mathf.Pi) * 0.15f);
+        }
         if (_scanT <= 0) { _scanT = 0.4f; _target = PickTarget(); }
 
         var v = Velocity;
@@ -96,15 +140,32 @@ public partial class FactionNpc : CharacterBody3D, IDamageable, IInteractable
             to.Y = 0;
             Face(to, dt);
             float d = to.Length();
-            if (d > 16f) move = to.Normalized() * 4f;
-            else if (d < 5f) move = -to.Normalized() * 2.5f;
-            if (_shootT <= 0 && d < 40f) Shoot();
+            if (IsSquirrel)
+            {
+                _strafeT -= dt;
+                if (_strafeT <= 0)
+                {
+                    _strafeSide = -_strafeSide;
+                    _strafeT = _rng.RandfRange(0.5f, 1f);
+                }
+                var forward = d > 0.01f ? to / d : -GlobalBasis.Z;
+                var side = new Vector3(-forward.Z, 0, forward.X);
+                float approach = d > 1.7f ? 1f : d < 1f ? -0.7f : 0f;
+                move = (forward * approach + side * _strafeSide * 0.85f).Normalized() * 10f;
+                if (_shootT <= 0 && _target.GlobalPosition.DistanceTo(GlobalPosition) < 2.2f) Bite();
+            }
+            else
+            {
+                if (d > 16f) move = to.Normalized() * 4f;
+                else if (d < 5f) move = -to.Normalized() * 2.5f;
+                if (_shootT <= 0 && d < 40f) Shoot();
+            }
         }
         else if (following)
         {
             var to = player.GlobalPosition - GlobalPosition;
             to.Y = 0;
-            if (to.Length() > 5f) { move = to.Normalized() * (tooFar ? 9f : 6f); Face(to, dt); }
+            if (to.Length() > 5f) { move = to.Normalized() * (IsSquirrel ? (tooFar ? 14f : 10f) : (tooFar ? 9f : 6f)); Face(to, dt); }
             if (tooFar && player.GlobalPosition.DistanceTo(GlobalPosition) > 90f)
                 GlobalPosition = player.GlobalPosition + player.GlobalBasis.Z * 4f + new Vector3(_rng.RandfRange(-3, 3), 1f, _rng.RandfRange(-3, 3));
         }
@@ -175,6 +236,19 @@ public partial class FactionNpc : CharacterBody3D, IDamageable, IInteractable
         Sfx.Play3D(this, "pulse", from, -6f);
     }
 
+    void Bite()
+    {
+        _shootT = _rng.RandfRange(1.6f, 2.8f);
+        _biteAnimation = 1f;
+        Sfx.Play3D(this, "squirrel_roar", GlobalPosition, -8f);
+        bool allied = IsTroop || Settlement.Rel == Relationship.Allied;
+        if (allied && _rng.Randf() < 0.5f) return;
+        var aim = _target.GlobalPosition + Vector3.Up * 0.6f;
+        if (!Damage.HasLineOfSight(this, GlobalPosition + Vector3.Up * 0.6f, aim)) return;
+        if (_target is IDamageable target && target.IsAlive && (target.Team == Team.Bug || (Hostile && target.Team == Team.Player)))
+            target.TakeDamage(new DamageInfo(36f, DamageType.Melee, this, aim, -GlobalBasis.Z));
+    }
+
     public void TakeDamage(DamageInfo info)
     {
         if (!IsAlive) return;
@@ -201,6 +275,8 @@ public partial class FactionNpc : CharacterBody3D, IDamageable, IInteractable
             tw.TweenProperty(this, "rotation:x", Mathf.Pi / 2, 0.5);
             tw.TweenInterval(4.0);
             tw.TweenCallback(Callable.From(QueueFree));
+            if (Hostile && info.Type == DamageType.Fire && (info.Source is PlayerController || info.Source == null))
+                Achievements.RecordRoast();
         }
     }
 
@@ -217,7 +293,8 @@ public partial class FactionNpc : CharacterBody3D, IDamageable, IInteractable
         if (IsLeader) Settlement.OnTalk?.Invoke(this);
         else
         {
-            string line = IsTroop ? "Right behind you, commander."
+            string line = IsSquirrel && Settlement.Rel != Relationship.Allied ? "these bug have stolen are nuts. help as get them back!"
+                : IsTroop ? "Right behind you, commander."
                 : Settlement.Rel == Relationship.Allied ? "We've got your back out there." : "Speak to our leader if you want to help us.";
             PlayerHud.Current?.ShowMessage($"{Settlement.Name}: \"{line}\"", new Color(0.7f, 0.9f, 1f));
         }

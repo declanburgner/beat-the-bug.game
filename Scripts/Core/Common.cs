@@ -77,6 +77,7 @@ public static class Damage
     /// <summary>Point to aim at on a target (chest height for characters).</summary>
     public static Vector3 AimPoint(Node3D n)
     {
+        if (n is World.FactionNpc npc) return n.GlobalPosition + Vector3.Up * npc.AimHeight;
         if (n is CharacterBody3D) return n.GlobalPosition + Vector3.Up * 1.2f;
         return n.GlobalPosition;
     }

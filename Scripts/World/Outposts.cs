@@ -8,7 +8,7 @@ using Godot;
 
 namespace BeatTheBug.World;
 
-/// <summary>A group of bugs guarding a hive. Cleared when all of its bugs are dead.</summary>
+/// <summary>A hive encounter. Cleared when its spawners and all remaining bugs are dead.</summary>
 public class BugOutpost
 {
     public int Id;
@@ -22,6 +22,7 @@ public class BugOutpost
     public void Register(BugBase b)
     {
         _bugs.Add(b);
+        if (b is BugSpawner spawner) spawner.Spawned += Register;
         b.Died += x =>
         {
             _bugs.Remove(x);

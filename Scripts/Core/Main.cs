@@ -44,7 +44,11 @@ public partial class Main : Node
     {
         GetTree().Paused = paused;
         _pause.Visible = paused;
-        if (paused) Input.MouseMode = Input.MouseModeEnum.Visible;
+        if (paused)
+        {
+            _pause.RefreshAchievements();
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+        }
         else RestoreMouse();
     }
 
@@ -86,10 +90,11 @@ public partial class Main : Node
     public bool ContinueGame()
     {
         var s = GameState.Load();
-        if (s == null) return false;
+        if (s == null || s.RunEnded) return false;
         _state = s;
         Galaxy = new Galaxy(s.Seed);
         _state.UpgradeEnemyFleet(Galaxy);
+        _state.NormalizeGalaxy(Galaxy);
         switch (s.Location)
         {
             case "Level1": SetScreen(() => new Level1(), true); break;

@@ -95,7 +95,7 @@ public partial class LandingController : Node
         _rumble.VolumeDb = Mathf.Lerp(-14f, 2f, Mathf.Max(reentry, _descent / 85f));
 
         bool firing = Input.IsActionPressed("fire");
-        Ship.UpdateTurret(dt, firing, -Ship.CockpitCamera.GlobalBasis.Z);
+        Ship.UpdateTurret(dt, firing, -Ship.CockpitCamera.GlobalBasis.Z, true);
 
         bool warn = !Ship.LegsDeployed && alt < 150f;
         if (warn && !_alarm.Playing) _alarm.Play();
@@ -104,7 +104,8 @@ public partial class LandingController : Node
         EngageBugs(dt);
         _hud.UpdateValues(alt, _descent, Main.State.ShipHull, Main.State.ShipMaxHull, Ship.TurretHeat, Ship.TurretOverheated, Ship.LegsDeployed, Ship.LegProgress, reentry, warn);
 
-        if (alt <= Ship.LegClearance) Touchdown(ground);
+        ground = Terrain.HeightAt(pos.X, pos.Z);
+        if (pos.Y - ground <= Ship.LegClearance) Touchdown(ground);
     }
 
     void EngageBugs(float dt)

@@ -4,14 +4,22 @@ using Godot;
 
 namespace BeatTheBug.Core;
 
+public class TerrainCrater
+{
+    public float X, Z, Radius;
+}
+
 public class WorldRecord
 {
     public bool Visited;
     public int Relationship = -1; // -1 = not yet set (uses generated default)
     public bool TaskAccepted;
+    public bool NutsCollected, NutsReturned;
     public bool TroopsJoined; // this world's remaining fighters have joined the player's squad
     public List<int> ClearedOutposts = new();
     public List<int> LootedCrates = new();
+    public List<int> LootedOutpostSupplies = new();
+    public List<TerrainCrater> Craters = new();
 }
 
 /// <summary>All persistent game data. Serialized to user://save.json.</summary>
@@ -21,6 +29,21 @@ public class GameState
     static readonly JsonSerializerOptions Opts = new() { IncludeFields = true, WriteIndented = true };
 
     public ulong Seed;
+    public float Score;
+    public bool RunEnded;
+    public const float RespawnCost = 50f;
+
+    public bool TryPayForRespawn()
+    {
+        if (RunEnded) return false;
+        if (Score < RespawnCost)
+        {
+            RunEnded = true;
+            return false;
+        }
+        Score -= RespawnCost;
+        return true;
+    }
     public string Location = "Level1"; // Level1, StarMap, Planet, SpaceBattle, Boarding
     public int CurrentEnemyShip;
     public List<int> DestroyedEnemyShips = new();
@@ -52,6 +75,7 @@ public class GameState
     public float PlayerHealth = 100f;
     public float PlayerMaxHealth = 100f;
     public List<string> Weapons = new() { "flamethrower" };
+    public List<string> UnlockedAchievements = new();
     public Dictionary<string, int> Reserve = new() { ["fuel"] = 300 };
     public Dictionary<string, int> Magazines = new();
 
@@ -86,6 +110,27 @@ public class GameState
     public void MarkExplored(int star)
     {
         if (!ExploredStars.Contains(star)) ExploredStars.Add(star);
+    }
+
+    public bool TryUnlockAchievement(string id)
+    {
+        if (UnlockedAchievements.Contains(id)) return false;
+        UnlockedAchievements.Add(id);
+        return true;
+    }
+
+    public void NormalizeGalaxy(StarMap.Galaxy galaxy)
+    {
+        // The removed faction's numeric ID must not grant an unearned squirrel alliance.
+        AlliedFactions.Remove(3);
+        Troops.Remove(3);
+        ExploredStars.RemoveAll(id => id < 0 || id >= galaxy.Stars.Count);
+        if (CurrentStar < 0 || CurrentStar >= galaxy.Stars.Count)
+        {
+            CurrentStar = galaxy.HomeStar;
+            CurrentWorld = -1;
+            Location = "StarMap";
+        }
     }
 
     public void Save()

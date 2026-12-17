@@ -6,7 +6,9 @@ namespace BeatTheBug.Player;
 public partial class PlayerController : CharacterBody3D, IDamageable
 {
     const float StandHeight = 1.8f, CrouchHeight = 1.1f;
-    const float WalkSpeed = 5.5f, SprintSpeed = 9f, CrouchSpeed = 2.6f, JumpVelocity = 6f, Gravity = 16f;
+    const float WalkSpeed = 5.5f, SprintSpeed = 9f, CrouchSpeed = 2.6f, Gravity = 16f;
+    // Jump height is proportional to launch velocity squared.
+    static readonly float JumpVelocity = 6f * Mathf.Sqrt(3f);
 
     public Camera3D Camera { get; private set; }
     public Node3D Head { get; private set; }

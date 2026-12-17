@@ -25,7 +25,7 @@ public partial class Molt : BugBase
 
     protected override void Think(float dt)
     {
-        if (Master == null || !GodotObject.IsInstanceValid(Master) || !Master.IsAlive) { Die(); return; }
+        if (Master == null || !GodotObject.IsInstanceValid(Master) || !Master.IsAlive) { Die(false); return; }
         var mpos = Master.GlobalPosition;
         float dMaster = GlobalPosition.DistanceTo(mpos);
 

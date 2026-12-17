@@ -54,6 +54,7 @@ public partial class PlanetLevel : LevelBase
             settlementSpot = RandomSpot(35, 60);
             _terrain.Flats.Add((settlementSpot, 14f));
         }
+        _terrain.Craters = _rec.Craters;
         _terrain.Generate();
         Nav.AddChild(_terrain);
 
@@ -63,6 +64,12 @@ public partial class PlanetLevel : LevelBase
         for (int i = 0; i < outpostSpots.Count; i++) BuildOutpost(i, outpostSpots[i]);
         if (hasSettlement) BuildSettlement(settlementSpot);
         BuildLoot();
+        if (_info.Faction == FactionId.Squirrels && !_rec.NutsCollected && !_rec.NutsReturned)
+        {
+            var outpost = _outposts[Rng.Create(_info.Seed, 901).RandiRange(0, _outposts.Count - 1)];
+            var spot = _terrain.Ground(outpost.Center.X + 2f, outpost.Center.Z);
+            AddChild(new NutCrate { Record = _rec, Position = spot, Collected = UpdateObjective });
+        }
 
         _ship = new ShipNode();
         AddChild(_ship);
@@ -145,11 +152,18 @@ public partial class PlanetLevel : LevelBase
         if (cleared) { outpost.Cleared = true; return; }
 
         int threat = _info.Threat;
-        int whimps = 2 * (2 + threat);
-        int mids = threat >= 2 ? 2 * (1 + threat / 3) : 0;
         int larges = threat >= 4 || (id == 0 && threat >= 3) ? 2 : 0;
-        for (int i = 0; i < whimps; i++) outpost.Register(AddBug<Whimp>(Around(center, 8) + Vector3.Up * 3, 12));
-        for (int i = 0; i < mids; i++) outpost.Register(AddBug<MidBug>(Around(center, 6) + Vector3.Up * 0.5f, 7));
+        for (int i = 0; i < (threat >= 3 ? 2 : 1); i++)
+        {
+            var spawner = new BugSpawner
+            {
+                Tier = threat <= 2 ? SpawnerTier.Yellow : threat == 3 ? SpawnerTier.Green : SpawnerTier.Red,
+                Position = _terrain.Ground(center.X + (i == 0 ? -3f : 3f), center.Z),
+                PatrolRadius = 7f,
+            };
+            outpost.Register(spawner);
+            AddChild(spawner);
+        }
         for (int i = 0; i < larges; i++) outpost.Register(AddBug<LargeBug>(Around(center, 3) + Vector3.Up * 0.5f, 4));
         outpost.OnCleared = o =>
         {
@@ -259,6 +273,31 @@ public partial class PlanetLevel : LevelBase
             options.Add(("Repair my ship", () => { S.ShipHull = S.ShipMaxHull; Hud.ShowMessage("Ship hull fully repaired", new Color(0.5f, 1f, 0.5f)); Dialogue.Close(); }));
             options.Add(("Resupply me", () => { Player.Weapons.RefillAll(); Player.Heal(100); Player.CurePoison(); Hud.ShowMessage("Ammo refilled, health restored", new Color(0.5f, 1f, 0.5f)); Dialogue.Close(); }));
         }
+        else if (st.Faction == FactionId.Squirrels)
+        {
+            text = "these bug have stolen are nuts. help as get them back!";
+            if (_rec.NutsCollected)
+            {
+                text = "You found our nuts! Bring them here and we'll fight beside you.";
+                options.Add(("Return the nuts", () =>
+                {
+                    _rec.NutsCollected = false;
+                    _rec.NutsReturned = true;
+                    st.SetRelationship(Relationship.Allied, "stolen nuts returned");
+                    Dialogue.Close();
+                    Main.I.SaveGame(false);
+                }));
+            }
+            else
+                options.Add(("I'll find your nuts", () =>
+                {
+                    _rec.TaskAccepted = true;
+                    Hud.ShowMessage("Find the pile of nuts in a bug outpost, then bring them back.");
+                    UpdateObjective();
+                    Dialogue.Close();
+                    Main.I.SaveGame(false);
+                }));
+        }
         else if (_rec.TaskAccepted && AllCleared())
         {
             text = "You did it. The hive is broken. We stand with you now.";
@@ -288,13 +327,15 @@ public partial class PlanetLevel : LevelBase
 
     void BuildLoot()
     {
-        int crates = 4 + _info.Threat;
-        for (int i = 0; i < crates; i++)
+        foreach (var outpost in _outposts)
         {
-            if (_rec.LootedCrates.Contains(i)) continue;
-            var spot = RandomSpot(15, 90);
-            var crate = new SupplyCrate { Id = i, Contents = SupplyCrate.RandomContents(_rng), Position = _terrain.Ground(spot.X, spot.Y) };
-            crate.OnLooted = c => { if (!_rec.LootedCrates.Contains(c.Id)) _rec.LootedCrates.Add(c.Id); };
+            if (_rec.LootedOutpostSupplies.Contains(outpost.Id)) continue;
+            var crate = new SupplyCrate
+            {
+                Id = outpost.Id, Contents = "supplies", Scale = Vector3.One * 2f,
+                Position = _terrain.Ground(outpost.Center.X, outpost.Center.Z + 3f),
+            };
+            crate.OnLooted = c => { _rec.LootedOutpostSupplies.Add(c.Id); Main.I.SaveGame(false); };
             AddChild(crate);
         }
 
@@ -356,6 +397,9 @@ public partial class PlanetLevel : LevelBase
         {
             obj += $"\n{_settlement.Name}: {_settlement.Rel}";
             if (_settlement.Rel == Relationship.Neutral && !_rec.TaskAccepted) obj += " (find their leader)";
+            if (_settlement.Faction == FactionId.Squirrels && _settlement.Rel != Relationship.Allied)
+                obj += _rec.NutsCollected ? "\nReturn the stolen nuts to the squirrel leader."
+                    : "\nFind the stolen nuts in a bug outpost.";
         }
         obj += $"\nSquad: {S.TotalTroops} allied troops";
         obj += "\nReturn to your ship to leave";

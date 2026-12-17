@@ -33,7 +33,7 @@ public partial class LargeBug : MoltMasterBug
             _spikeT = Stats.SpecialCooldown;
             FireSpikes();
         }
-        if (_moltShotT <= 0 && Molts.Count < Stats.MaxMolts && d > 7f && d < Stats.SpecialRange * 3f)
+        if (_moltShotT <= 0 && Molts.Count < MoltLimit && d > 7f && d < Stats.SpecialRange * 3f)
         {
             _moltShotT = Stats.MoltCooldown;
             ShootMolt();

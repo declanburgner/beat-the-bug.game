@@ -5,7 +5,7 @@ using Godot;
 namespace BeatTheBug.StarMap;
 
 public enum Biome { Ash, Desert, Ice, Jungle, Toxic }
-public enum FactionId { Bugs, Survivors, Mantari, Scavengers }
+public enum FactionId { Bugs = 0, Survivors = 1, Mantari = 2, Squirrels = 4 }
 public enum Relationship { Hostile = 0, Neutral = 1, Allied = 2 }
 
 public class WorldInfo
@@ -33,8 +33,8 @@ public class StarSystem
 public class Galaxy
 {
     /// <summary>Total worlds on the map (one world per system).</summary>
-    public const int StarCount = 50;
-    public const int BugWorldCount = 25;
+    public const int StarCount = 25;
+    public const int BugWorldCount = 12;
     /// <summary>Galaxy is a flattened 3D disc of this radius / half-thickness.</summary>
     public const float Radius = 320f, HalfThickness = 90f;
     public readonly ulong Seed;
@@ -44,7 +44,7 @@ public class Galaxy
 
     static readonly string[] Syl = { "ka", "ro", "vex", "tor", "al", "zu", "mir", "eth", "nor", "qua", "sel", "dra", "on", "ix", "bel", "ka", "um", "rah", "tes", "lyn", "gor", "phi", "ste", "xi" };
     static readonly Color[] StarColors = { new(1f, 0.95f, 0.8f), new(1f, 0.7f, 0.4f), new(0.7f, 0.8f, 1f), new(1f, 0.5f, 0.4f), new(1f, 1f, 0.6f) };
-    static readonly FactionId[] NonBug = { FactionId.Survivors, FactionId.Mantari, FactionId.Scavengers };
+    static readonly FactionId[] NonBug = { FactionId.Survivors, FactionId.Mantari, FactionId.Squirrels };
 
     public Galaxy(ulong seed)
     {
@@ -102,11 +102,17 @@ public class Galaxy
             w.DefaultRelationship = w.Faction switch
             {
                 FactionId.Bugs => Relationship.Hostile,
-                FactionId.Scavengers => Relationship.Hostile,
                 _ => Relationship.Neutral,
             };
             star.Worlds.Add(w);
         }
+        if (!Stars.Exists(s => World(s.Id).Faction == FactionId.Squirrels))
+            foreach (var star in Stars)
+                if (World(star.Id).Faction != FactionId.Bugs)
+                {
+                    World(star.Id).Faction = FactionId.Squirrels;
+                    break;
+                }
         EnemyShips = EnemyFleet.Generate(this);
     }
 
@@ -116,7 +122,7 @@ public class Galaxy
     {
         FactionId.Survivors => new Color(0.3f, 0.55f, 0.9f),
         FactionId.Mantari => new Color(0.55f, 0.4f, 0.95f),
-        FactionId.Scavengers => new Color(0.95f, 0.5f, 0.15f),
+        FactionId.Squirrels => new Color(1f, 0.4f, 0.05f),
         _ => new Color(0.6f, 0.4f, 0.2f),
     };
 
@@ -134,6 +140,7 @@ public class Galaxy
         int n = rng.RandiRange(min, max);
         var s = "";
         for (int i = 0; i < n; i++) s += Syl[rng.RandiRange(0, Syl.Length - 1)];
+        if (s == "testes") s = "teslyn";
         return char.ToUpper(s[0]) + s.Substring(1);
     }
 
@@ -142,7 +149,7 @@ public class Galaxy
         FactionId.Bugs => "Bug Hive",
         FactionId.Survivors => "Human Survivors",
         FactionId.Mantari => "Mantari Traders",
-        FactionId.Scavengers => "Scavenger Clans",
+        FactionId.Squirrels => "Squirrels",
         _ => f.ToString(),
     };
 
@@ -153,6 +160,7 @@ public class Galaxy
         if (rec != null && rec.Relationship == (int)Relationship.Hostile) return Relationship.Hostile;
         // Ally with a species once and every world of that species trusts you.
         if (Main.State != null && Main.State.AlliedFactions.Contains((int)w.Faction)) return Relationship.Allied;
+        if (w.Faction == FactionId.Squirrels) return Relationship.Neutral;
         return rec != null && rec.Relationship >= 0 ? (Relationship)rec.Relationship : w.DefaultRelationship;
     }
 }

@@ -44,6 +44,13 @@ public static class Fx
         Flash(from, pos, new Color(1f, 0.6f, 0.2f), 8f, 12f * scale, 0.25f);
     }
 
+    public static void CraterExplosion(Node from, World.Terrain terrain, Vector3 pos, float radius)
+    {
+        terrain.Excavate(pos, radius);
+        Explosion(from, pos, radius / 3f);
+        Sfx.Play3D(from, "explosion", pos, -4f);
+    }
+
     public static void Flash(Node from, Vector3 pos, Color c, float energy, float range, float dur)
     {
         var l = new OmniLight3D { LightColor = c, LightEnergy = energy, OmniRange = range };

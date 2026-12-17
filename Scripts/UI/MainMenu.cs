@@ -30,7 +30,7 @@ public partial class MainMenu : Control
         vb.AddChild(_seed);
         vb.AddChild(Ui.Button("New Game", OnNewGame));
         var cont = Ui.Button("Continue", () => { if (!Main.I.ContinueGame()) _error.Text = "Could not load save."; });
-        cont.Disabled = !GameState.HasSave;
+        cont.Disabled = !GameState.HasSave || GameState.Load()?.RunEnded == true;
         vb.AddChild(cont);
         vb.AddChild(Ui.Button("Settings", () => _settings.Open()));
         vb.AddChild(Ui.Button("Quit", () => GetTree().Quit()));

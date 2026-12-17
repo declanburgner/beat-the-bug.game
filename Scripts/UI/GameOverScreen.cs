@@ -21,7 +21,7 @@ public partial class GameOverScreen : Control
         r.HorizontalAlignment = HorizontalAlignment.Center;
         vb.AddChild(r);
         var load = Ui.Button("Load Last Save", () => Main.I.ContinueGame());
-        load.Disabled = !GameState.HasSave;
+        load.Disabled = !GameState.HasSave || Main.State?.RunEnded == true;
         vb.AddChild(load);
         vb.AddChild(Ui.Button("Main Menu", () => Main.I.ShowMainMenu()));
     }

@@ -6,7 +6,7 @@ namespace BeatTheBug.Data;
 /// <summary>Loads stats from .tres resources, falling back to built-in defaults.</summary>
 public static class Database
 {
-    public static readonly string[] AllWeapons = { "flamethrower", "pulse_rifle", "scattergun", "spike_launcher" };
+    public static readonly string[] AllWeapons = { "flamethrower", "pulse_rifle", "scattergun", "spike_launcher", "bazooka", "laser_cutlass", "flame_flamberge" };
 
     static readonly Dictionary<string, WeaponStats> Weapons = new();
     static readonly Dictionary<string, EnemyStats> Enemies = new();
@@ -17,6 +17,7 @@ public static class Database
         "cells" => 240,
         "shells" => 48,
         "spikes" => 60,
+        "rockets" => 12,
         _ => 100,
     };
 
@@ -63,14 +64,36 @@ public static class Database
             MagazineSize = 10, ReloadTime = 2f, SpreadDegrees = 0.5f, Automatic = false, DotDps = 7f, DotDuration = 4f,
             TracerColor = new Color(0.6f, 1f, 0.3f), BodyColor = new Color(0.3f, 0.4f, 0.2f),
         },
+        "bazooka" => new WeaponStats
+        {
+            Id = id, DisplayName = "Bazooka", Kind = WeaponKind.Rocket, Slot = 5, AmmoType = "rockets",
+            Damage = 400f, FireRate = 0.5f, Range = 150f, MagazineSize = 1, ReloadTime = 2.5f, Automatic = false,
+            TracerColor = new Color(1f, 0.5f, 0.1f), BodyColor = new Color(0.25f, 0.35f, 0.15f),
+        },
+        "laser_cutlass" => new WeaponStats
+        {
+            Id = id, DisplayName = "Laser Cutlass", Kind = WeaponKind.Cutlass, Slot = 6, AmmoType = "",
+            Damage = 150f, FireRate = 2f, Range = 3f, MagazineSize = 0, Automatic = false,
+            TracerColor = new Color(0.2f, 0.9f, 1f), BodyColor = new Color(0.2f, 0.25f, 0.3f),
+        },
+        "flame_flamberge" => new WeaponStats
+        {
+            Id = id, DisplayName = "Flame Flamberge", Kind = WeaponKind.Cutlass, Slot = 7, AmmoType = "",
+            Damage = 100f, FireRate = 2f, Range = 3f, MagazineSize = 0, Automatic = false,
+            DotDps = 20f, DotDuration = 0.5f,
+            TracerColor = new Color(1f, 0.141f, 0f), BodyColor = new Color(0.863f, 0.078f, 0.235f),
+        },
         _ => new WeaponStats { Id = id, DisplayName = id },
     };
 
     static EnemyStats DefaultEnemy(string id) => id switch
     {
+        "spawner_yellow" => new EnemyStats { Id = id, DisplayName = "Level 1 Yellow Tower", MaxHealth = 50f, MoveSpeed = 0f, DetectRange = 65f, Scale = 1.9f },
+        "spawner_green" => new EnemyStats { Id = id, DisplayName = "Level 2 Green Tower", MaxHealth = 100f, MoveSpeed = 0f, DetectRange = 65f, Scale = 1.9f },
+        "spawner_red" => new EnemyStats { Id = id, DisplayName = "Level 3 Red Tower", MaxHealth = 150f, MoveSpeed = 0f, DetectRange = 65f, Scale = 1.9f },
         "whimp" => new EnemyStats { Id = id, DisplayName = "Whimp", MaxHealth = 22f, MoveSpeed = 6f, Damage = 5f, AttackRange = 1.4f, AttackCooldown = 0.9f, DetectRange = 22f, Scale = 0.6f },
         "mid_bug" => new EnemyStats { Id = id, DisplayName = "Mid Bug", MaxHealth = 95f, MoveSpeed = 4f, Damage = 16f, AttackRange = 2.1f, AttackCooldown = 1.4f, DetectRange = 26f, MaxMolts = 3, MoltCooldown = 6f, CommandRadius = 16f },
-        "large_bug" => new EnemyStats { Id = id, DisplayName = "Large Bug", MaxHealth = 320f, MoveSpeed = 3f, Damage = 28f, AttackRange = 3f, AttackCooldown = 1.8f, DetectRange = 40f, Scale = 1.6f, MaxMolts = 4, MoltCooldown = 7f, CommandRadius = 28f, SpecialCooldown = 4f, SpecialRange = 35f, SpecialDamage = 10f },
+        "large_bug" => new EnemyStats { Id = id, DisplayName = "Large Bug", MaxHealth = 320f, MoveSpeed = 3f, Damage = 28f, AttackRange = 3f, AttackCooldown = 1.8f, DetectRange = 40f, Scale = 1.6f, MaxMolts = 3, MoltCooldown = 7f, CommandRadius = 28f, SpecialCooldown = 4f, SpecialRange = 35f, SpecialDamage = 10f },
         "molt" => new EnemyStats { Id = id, DisplayName = "Molt", MaxHealth = 35f, MoveSpeed = 4.5f, Damage = 7f, AttackRange = 1.6f, AttackCooldown = 1.1f, DetectRange = 30f, Scale = 0.95f },
         _ => new EnemyStats { Id = id, DisplayName = id },
     };

@@ -98,20 +98,11 @@ public partial class Level1 : LevelBase
     void SpawnBugs(int cp)
     {
         if (cp <= 0)
-        {
-            for (int i = 0; i < 4; i++) AddBug<Whimp>(new Vector3(_rng.RandfRange(-8, 8), 3, -25 - i * 4), 10);
-        }
+            AddChild(new BugSpawner { Tier = SpawnerTier.Yellow, Position = new Vector3(0, 0.1f, -32), PatrolRadius = 10f });
         if (cp <= 1)
-        {
-            AddBug<MidBug>(new Vector3(-4, 0.5f, -80), 6);
-            for (int i = 0; i < 3; i++) AddBug<Whimp>(new Vector3(_rng.RandfRange(-10, 10), 4, -70 - i * 6), 10);
-            AddBug<MidBug>(new Vector3(6, 0.5f, -110), 6);
-        }
+            AddChild(new BugSpawner { Tier = SpawnerTier.Yellow, Position = new Vector3(0, 0.1f, -82), PatrolRadius = 6f });
         if (cp <= 2)
-        {
-            AddBug<MidBug>(new Vector3(0, 0.5f, -150), 6);
-            for (int i = 0; i < 4; i++) AddBug<Whimp>(new Vector3(_rng.RandfRange(-10, 10), 4, -140 - i * 5), 10);
-        }
+            AddChild(new BugSpawner { Tier = SpawnerTier.Green, Position = new Vector3(0, 0.1f, -147), PatrolRadius = 6f });
         var boss = AddBug<LargeBug>(new Vector3(0, 0.5f, -195), 5);
         boss.Died += _ =>
         {
@@ -141,6 +132,7 @@ public partial class Level1 : LevelBase
             AddChild(t);
         }
         Hint(-20, "Whimps are weak. Burn them before they swarm you.");
+        Hint(-10, "Spawner towers keep producing bugs. Destroy them to stop reinforcements.");
         Hint(-65, "Mid bugs shed molts that obey only them. Kill the mid bug and its molts die too.");
         Hint(-120, $"Swap weapons: 1-4 or mouse wheel. Reload: {InputSetup.Describe("reload")}. Melee: {InputSetup.Describe("melee")}");
 

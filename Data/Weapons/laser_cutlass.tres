@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="WeaponStats" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Data/WeaponStats.cs" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+Id = "laser_cutlass"
+DisplayName = "Laser Cutlass"
+Kind = 3
+Slot = 6
+AmmoType = ""
+Damage = 150.0
+FireRate = 2.0
+Range = 3.0
+MagazineSize = 0
+Automatic = false
+TracerColor = Color(0.2, 0.9, 1, 1)
+BodyColor = Color(0.2, 0.25, 0.3, 1)

@@ -1,8 +1,12 @@
 using System.Collections.Generic;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Godot;
 
 namespace BeatTheBug.Core;
+
+public enum CosmeticKind { None, SquirrelBalloon = 1 }
+public enum PetKind { None, WhiteBunny, Foxy, Chameleon }
 
 public class TerrainCrater
 {
@@ -30,6 +34,21 @@ public class GameState
 
     public ulong Seed;
     public float Score;
+    public int HealthMelons;
+    public CosmeticKind Cosmetic;
+    public PetKind Pet;
+
+    [JsonPropertyName("OwnsShipBalloon")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? LegacyOwnsShipBalloon
+    {
+        get => null;
+        set
+        {
+            if (value == true && Cosmetic == CosmeticKind.None) Cosmetic = CosmeticKind.SquirrelBalloon;
+        }
+    }
+
     public bool RunEnded;
     public const float RespawnCost = 50f;
 
@@ -44,7 +63,25 @@ public class GameState
         Score -= RespawnCost;
         return true;
     }
-    public string Location = "Level1"; // Level1, StarMap, Planet, SpaceBattle, Boarding
+    public bool TryUseHealthMelon(IHealable target, out string message)
+    {
+        if (HealthMelons <= 0)
+        {
+            message = "No health melons left.";
+            return false;
+        }
+        if (!target.IsAlive || target.Health >= target.MaxHealth)
+        {
+            message = "This unit does not need healing.";
+            return false;
+        }
+        target.Heal(10f);
+        HealthMelons--;
+        message = "Healed 10 health (-1 melon).";
+        return true;
+    }
+
+    public string Location = "Level1"; // Level1, StarMap, Planet, SpaceBattle, Boarding, HomeShip
     public int CurrentEnemyShip;
     public List<int> DestroyedEnemyShips = new();
     public Dictionary<int, float> EnemyShipHull = new();

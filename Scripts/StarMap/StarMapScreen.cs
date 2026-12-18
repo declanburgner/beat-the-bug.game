@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using BeatTheBug.Core;
 using BeatTheBug.UI;
+using BeatTheBug.World;
 using Godot;
 
 namespace BeatTheBug.StarMap;
@@ -28,6 +29,7 @@ public partial class StarMapScreen : Control
     float _yaw = 0.6f, _pitch = -0.55f, _dist = 260f, _distTarget = 260f;
     int _selected = -1;
     int _selectedShip = -1;
+    bool _homeSelected;
     bool _dragging;
     float _warpT = -1f;
     int _warpTarget = -1;
@@ -187,6 +189,16 @@ public partial class StarMapScreen : Control
         Mat.Sphere(_fleet, 0.35f, new Vector3(0, 0, 1.7f), Mat.Emissive(new Color(0.3f, 0.7f, 1f), 4f));
         _wing = new Ship.EscortWing { Target = _fleet, Spacing = 2.6f, ShipScale = 0.45f, FollowRate = 8f };
         _world.AddChild(_wing);
+        var home = new Node3D { Position = HomeShipLevel.MapPosition };
+        _world.AddChild(home);
+        HomeShipLevel.BuildMapModel(home);
+        home.AddChild(new Label3D
+        {
+            Text = "HOME SHIP", Position = Vector3.Up * 6,
+            Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+            Modulate = new Color(0.4f, 0.8f, 1f), NoDepthTest = true,
+            FontSize = 30, OutlineSize = 6, FixedSize = true, PixelSize = 0.0012f,
+        });
         foreach (var ship in G.EnemyShips)
         {
             if (!ship.Boardable || S.DestroyedEnemyShips.Contains(ship.Id)) continue;
@@ -315,7 +327,12 @@ public partial class StarMapScreen : Control
 
         float time = Time.GetTicksMsec() / 1000f;
         foreach (var p in _planets) p.GetChild<Node3D>(0).RotateY(dt * 0.3f);
-        if (_selectedShip >= 0)
+        if (_homeSelected)
+        {
+            _selRing.Visible = true;
+            _selRing.GlobalTransform = new Transform3D(_cam.GlobalBasis.Scaled(Vector3.One * 12f), HomeShipLevel.MapPosition);
+        }
+        else if (_selectedShip >= 0)
         {
             _selRing.Visible = true;
             _selRing.GlobalTransform = new Transform3D(_cam.GlobalBasis.Scaled(Vector3.One * 8f),
@@ -330,7 +347,7 @@ public partial class StarMapScreen : Control
         }
         else UpdateFleet(G.Stars[S.CurrentStar].Position, _selected != S.CurrentStar ? _selected : -1, dt);
 
-        _footer.Text = $"Seed {S.Seed}   |   Worlds {G.Stars.Count}   |   Bug-occupied {Galaxy.BugWorldCount} (red rings)   |   Explored {S.ExploredStars.Count}/{G.Stars.Count}   |   Squad {S.TotalTroops}   |   Hull {S.ShipHull:0}/{S.ShipMaxHull:0}   |   Rotate: right-drag   Pan: WASD, Space/Ctrl   Zoom: wheel   Select: click (double-click to center)";
+        _footer.Text = $"Score {S.Score:0.#}   |   Seed {S.Seed}   |   Worlds {G.Stars.Count}   |   Bug-occupied {Galaxy.BugWorldCount}   |   Squad {S.TotalTroops}   |   Hull {S.ShipHull:0}/{S.ShipMaxHull:0}   |   Rotate: right-drag   Pan: WASD, Space/Ctrl   Zoom: wheel";
     }
 
     void UpdateCamera()
@@ -394,10 +411,36 @@ public partial class StarMapScreen : Control
                 bestShip = pair.Key;
             }
         }
+        var homePosition = HomeShipLevel.MapPosition;
+        bool homeHit = false;
+        if (!_cam.IsPositionBehind(homePosition))
+        {
+            var projected = _cam.UnprojectPosition(homePosition);
+            float distance = projected.DistanceTo(screen);
+            float radius = Mathf.Max(22f, (_cam.UnprojectPosition(homePosition + _cam.GlobalBasis.X * 8f) - projected).Length());
+            homeHit = distance < radius && distance < bestD;
+        }
+        if (homeHit)
+        {
+            SelectHomeShip(doubleClick);
+            return;
+        }
         if (best < 0 && bestShip < 0) return;
+        _homeSelected = false;
         _selectedShip = bestShip;
         _selected = bestShip >= 0 ? G.EnemyShips[bestShip].Star : best;
         if (doubleClick) _focusTarget = bestShip >= 0 ? G.EnemyShips[bestShip].MapPosition : G.Stars[best].Position;
+        Sfx.Play2D(this, "ui", -6f);
+        RefreshAll();
+    }
+
+    void SelectHomeShip(bool center)
+    {
+        if (_warpT >= 0) return;
+        _homeSelected = true;
+        _selected = -1;
+        _selectedShip = -1;
+        if (center) _focusTarget = HomeShipLevel.MapPosition;
         Sfx.Play2D(this, "ui", -6f);
         RefreshAll();
     }
@@ -436,9 +479,10 @@ public partial class StarMapScreen : Control
 
     void RefreshRoute()
     {
-        if (_selected < 0 || (_selected == S.CurrentStar && _selectedShip < 0)) { _route.Mesh = null; return; }
+        if (!_homeSelected && (_selected < 0 || (_selected == S.CurrentStar && _selectedShip < 0))) { _route.Mesh = null; return; }
         var a = G.Stars[S.CurrentStar].Position;
-        var b = _selectedShip >= 0 ? G.EnemyShips[_selectedShip].MapPosition : G.Stars[_selected].Position;
+        var b = _homeSelected ? HomeShipLevel.MapPosition
+            : _selectedShip >= 0 ? G.EnemyShips[_selectedShip].MapPosition : G.Stars[_selected].Position;
         var mesh = new ImmediateMesh();
         var mat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.4f, 1f, 0.4f), NoDepthTest = true };
         mesh.SurfaceBegin(Mesh.PrimitiveType.Lines, mat);
@@ -455,6 +499,19 @@ public partial class StarMapScreen : Control
     void RefreshPanel()
     {
         foreach (var c in _info.GetChildren()) c.QueueFree();
+        if (_homeSelected)
+        {
+            _info.AddChild(Ui.Label("HOME SHIP", 28, new Color(0.4f, 0.8f, 1f)));
+            var description = Ui.Label("Safe haven: no bugs. Trade score for ammunition, hull repairs and health melons.", 18);
+            description.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            _info.AddChild(description);
+            _info.AddChild(Ui.Label($"Score: {S.Score:0.#} | Melons: {S.HealthMelons}", 18));
+            _info.AddChild(Ui.Button("Dock at home ship", () => Main.I.VisitHomeShip(), 20, 360));
+            _info.AddChild(Ui.Button("Center view", () => _focusTarget = HomeShipLevel.MapPosition, 16, 360));
+            _info.AddChild(Ui.Button("Save Game", () => Main.I.SaveGame(false), 16, 360));
+            return;
+        }
+        _info.AddChild(Ui.Button("Home ship (safe haven)", () => SelectHomeShip(true), 18, 360));
         if (_selectedShip >= 0)
         {
             var ship = G.EnemyShips[_selectedShip];
@@ -546,6 +603,7 @@ public partial class StarMapScreen : Control
         S.MarkExplored(_warpTarget);
         _selected = _warpTarget;
         _selectedShip = -1;
+        _homeSelected = false;
         _focusTarget = G.Stars[_warpTarget].Position;
         S.Save();
         RefreshAll();

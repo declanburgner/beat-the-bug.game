@@ -101,6 +101,7 @@ public partial class Main : Node
             case "Planet" when s.CurrentWorld >= 0: LandOn(s.CurrentStar, s.CurrentWorld, true); break;
             case "SpaceBattle": EnterSpaceBattle(s.CurrentEnemyShip); break;
             case "Boarding": BoardEnemyShip(s.CurrentEnemyShip); break;
+            case "HomeShip": VisitHomeShip(); break;
             default: ShowStarMap(); break;
         }
         return true;
@@ -145,6 +146,15 @@ public partial class Main : Node
         if (_screen is ILevel l) l.SyncToState();
         _state.Save();
         if (announce) Player.PlayerHud.Current?.ShowMessage("Game saved.", new Color(0.6f, 0.9f, 1f));
+    }
+
+    public void VisitHomeShip()
+    {
+        if (_screen is ILevel level) level.SyncToState();
+        _state.Location = "HomeShip";
+        _state.CurrentWorld = -1;
+        _state.Save();
+        SetScreen(() => new HomeShipLevel(), true);
     }
 
     public void EnterSpaceBattle(int shipId)

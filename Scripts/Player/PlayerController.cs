@@ -3,7 +3,7 @@ using Godot;
 
 namespace BeatTheBug.Player;
 
-public partial class PlayerController : CharacterBody3D, IDamageable
+public partial class PlayerController : CharacterBody3D, IDamageable, IHealable
 {
     const float StandHeight = 1.8f, CrouchHeight = 1.1f;
     const float WalkSpeed = 5.5f, SprintSpeed = 9f, CrouchSpeed = 2.6f, Gravity = 16f;
@@ -13,6 +13,7 @@ public partial class PlayerController : CharacterBody3D, IDamageable
     public Camera3D Camera { get; private set; }
     public Node3D Head { get; private set; }
     public PlayerWeapons Weapons { get; private set; }
+    public PetFollower Pet { get; private set; }
     public float Health { get; set; } = 100f;
     public float MaxHealth { get; set; } = 100f;
     public bool InputEnabled { get; set; } = true;
@@ -25,6 +26,8 @@ public partial class PlayerController : CharacterBody3D, IDamageable
     CollisionShape3D _shape;
     float _pitch, _poisonDps, _poisonT, _hurtSfxT, _stepT;
     IInteractable _focus;
+    IHealable _healFocus;
+    IHealthStatus _healthFocus;
 
     public override void _Ready()
     {
@@ -47,10 +50,35 @@ public partial class PlayerController : CharacterBody3D, IDamageable
         {
             MaxHealth = s.PlayerMaxHealth;
             Health = Mathf.Clamp(s.PlayerHealth, 1, MaxHealth);
+            RefreshPet();
         }
     }
 
+    void RefreshPet()
+    {
+        var kind = Main.State.Pet;
+        if (Pet != null && Pet.Kind == kind) return;
+        if (Pet != null)
+        {
+            RemoveChild(Pet);
+            Pet.QueueFree();
+            Pet = null;
+        }
+        if (kind == PetKind.None) return;
+        Pet = new PetFollower { Player = this, Kind = kind, TopLevel = true };
+        AddChild(Pet);
+        Pet.Reposition();
+    }
+
     public void MakeCameraCurrent() => Camera.MakeCurrent();
+
+    public void ClearInteractionFocus()
+    {
+        _focus = null;
+        _healFocus = null;
+        _healthFocus = null;
+        PlayerHud.Current?.SetInteract("");
+    }
 
     public override void _UnhandledInput(InputEvent e)
     {
@@ -61,14 +89,26 @@ public partial class PlayerController : CharacterBody3D, IDamageable
             _pitch = Mathf.Clamp(_pitch - mm.Relative.Y * Settings.MouseSensitivity, Mathf.DegToRad(-89), Mathf.DegToRad(89));
             Head.Rotation = new Vector3(_pitch, 0, 0);
         }
-        else if (e.IsActionPressed("interact") && _focus != null && _focus.CanInteract)
+        else if (e.IsActionPressed("interact")) InteractWithFocus();
+    }
+
+    void InteractWithFocus()
+    {
+        if (Weapons.MelonsEquipped && _healFocus != null && _healFocus.IsAlive && _healFocus.Health < _healFocus.MaxHealth)
         {
-            _focus.Interact(this);
+            Weapons.UseHealthMelon(_healFocus);
+            GetViewport().SetInputAsHandled();
+            return;
         }
+        if (!Weapons.MelonsEquipped && _healthFocus != null && _healthFocus.IsAlive)
+            PlayerHud.Current?.ShowMessage($"Unit: \"My health is {_healthFocus.Health:0.#} / {_healthFocus.MaxHealth:0.#}.\"",
+                new Color(0.7f, 0.9f, 1f));
+        if (_focus != null && _focus.CanInteract) _focus.Interact(this);
     }
 
     public override void _PhysicsProcess(double delta)
     {
+        RefreshPet();
         float dt = (float)delta;
         var v = Velocity;
         if (!IsOnFloor()) v.Y -= Gravity * dt;
@@ -107,15 +147,27 @@ public partial class PlayerController : CharacterBody3D, IDamageable
     void UpdateFocus()
     {
         _focus = null;
+        _healFocus = null;
+        _healthFocus = null;
         if (InputEnabled)
         {
             var from = Camera.GlobalPosition;
             var to = from - Camera.GlobalBasis.Z * 3.5f;
-            var hit = Damage.Ray(this, from, to, Layers.World | Layers.Interact | Layers.Npc, GetRid());
+            var hit = Damage.Ray(this, from, to, Layers.World | Layers.Interact | Layers.Npc | Layers.Enemy | Layers.Player | Layers.Ship, GetRid());
             if (hit.Count > 0)
+            {
                 _focus = Damage.FindInParents<IInteractable>(hit["collider"].AsGodotObject() as Node);
+                _healFocus = Damage.FindInParents<IHealable>(hit["collider"].AsGodotObject() as Node);
+                _healthFocus = Damage.FindInParents<IHealthStatus>(hit["collider"].AsGodotObject() as Node);
+            }
         }
-        PlayerHud.Current?.SetInteract(_focus != null && _focus.CanInteract ? $"[{InputSetup.Describe("interact")}] {_focus.Prompt}" : "");
+        string interaction = _focus != null && _focus.CanInteract ? _focus.Prompt : "";
+        string prompt = Weapons.MelonsEquipped && _healFocus != null && _healFocus.IsAlive && _healFocus.Health < _healFocus.MaxHealth
+            ? "Heal unit with a melon (+10 health)"
+            : !Weapons.MelonsEquipped && _healthFocus != null && _healthFocus.IsAlive
+                ? interaction != "" ? $"{interaction} / Ask health" : "Ask unit's health"
+                : interaction;
+        PlayerHud.Current?.SetInteract(prompt != "" ? $"[{InputSetup.Describe("interact")}] {prompt}" : "");
     }
 
     void UpdateStatus(float dt)
@@ -167,7 +219,7 @@ public partial class PlayerController : CharacterBody3D, IDamageable
         _poisonT = Mathf.Max(_poisonT, duration);
     }
 
-    public void Heal(float amount) => Health = Mathf.Min(MaxHealth, Health + amount);
+    public void Heal(float amount) { if (IsAlive) Health = Mathf.Min(MaxHealth, Health + amount); }
 
     public void CurePoison() { _poisonT = 0; _poisonDps = 0; }
 
@@ -178,6 +230,7 @@ public partial class PlayerController : CharacterBody3D, IDamageable
         GlobalPosition = pos;
         Rotation = new Vector3(0, yaw, 0);
         Velocity = Vector3.Zero;
+        Pet?.Reposition();
         InputEnabled = true;
         Weapons.EnsureMinimumAmmo();
         Camera.MakeCurrent();

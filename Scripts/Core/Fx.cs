@@ -5,7 +5,8 @@ namespace BeatTheBug.Core;
 /// <summary>Particle and light effects built from CpuParticles3D.</summary>
 public static class Fx
 {
-    public static Node Root(Node fallback) => (Node)Main.I?.LevelRoot ?? fallback.GetTree().Root;
+    public static Node Root(Node fallback) => Main.I?.LevelRoot is World.HomeShipLevel home
+        ? home.RoomRoot : (Node)Main.I?.LevelRoot ?? fallback.GetTree().Root;
 
     static void FreeLater(Node n, double seconds)
     {
@@ -61,7 +62,7 @@ public static class Fx
         tw.TweenCallback(Callable.From(l.QueueFree));
     }
 
-    public static void Tracer(Node from, Vector3 a, Vector3 b, Color c, float width = 0.03f)
+    public static void Tracer(Node from, Vector3 a, Vector3 b, Color c, float width = 0.03f, float lifetime = 0.05f)
     {
         float len = a.DistanceTo(b);
         if (len < 0.05f) return;
@@ -76,7 +77,31 @@ public static class Fx
         var dir = (b - a).Normalized();
         var up = Mathf.Abs(dir.Y) > 0.95f ? Vector3.Right : Vector3.Up;
         mi.LookAt(b, up);
-        FreeLater(mi, 0.05);
+        FreeLater(mi, lifetime);
+    }
+
+    public static void ScatterCone(Node from, Vector3 start, Vector3 direction, float range, float halfAngle)
+    {
+        var material = Mat.Transparent(new Color(1f, 1f, 0.05f, 0.2f), true);
+        material.EmissionEnabled = true;
+        material.Emission = new Color(1f, 1f, 0.05f);
+        material.EmissionEnergyMultiplier = 2f;
+        var cone = new MeshInstance3D
+        {
+            Name = "ScatterCone",
+            Mesh = new CylinderMesh
+            {
+                TopRadius = 0, BottomRadius = range * Mathf.Tan(Mathf.DegToRad(halfAngle)),
+                Height = range, RadialSegments = 32,
+            },
+            MaterialOverride = material,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        Root(from).AddChild(cone);
+        cone.GlobalPosition = start + direction * range * 0.5f;
+        cone.LookAt(start + direction * range, Mathf.Abs(direction.Y) > 0.95f ? Vector3.Right : Vector3.Up);
+        cone.RotateObjectLocal(Vector3.Right, Mathf.Pi / 2f);
+        FreeLater(cone, 0.5);
     }
 
     static Gradient FireGradient()

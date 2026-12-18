@@ -11,6 +11,7 @@ public partial class DialoguePanel : CanvasLayer
     Control _root;
     Label _speaker, _text;
     VBoxContainer _options;
+    ScrollContainer _optionScroll;
 
     public bool IsOpen => _root.Visible;
 
@@ -32,8 +33,15 @@ public partial class DialoguePanel : CanvasLayer
         _text.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _text.CustomMinimumSize = new Vector2(900, 0);
         vb.AddChild(_text);
-        _options = new VBoxContainer();
-        vb.AddChild(_options);
+        _optionScroll = new ScrollContainer
+        {
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            CustomMinimumSize = new Vector2(0, 150),
+            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+        };
+        vb.AddChild(_optionScroll);
+        _options = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        _optionScroll.AddChild(_options);
         _root.Visible = false;
     }
 
@@ -41,6 +49,7 @@ public partial class DialoguePanel : CanvasLayer
     {
         _speaker.Text = speaker;
         _text.Text = text;
+        _optionScroll.ScrollVertical = 0;
         foreach (var c in _options.GetChildren()) c.QueueFree();
         foreach (var (label, action) in options)
         {

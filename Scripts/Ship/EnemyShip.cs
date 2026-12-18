@@ -5,7 +5,7 @@ using Godot;
 
 namespace BeatTheBug.Ship;
 
-public partial class EnemyShip : AnimatableBody3D, IDamageable
+public partial class EnemyShip : AnimatableBody3D, IDamageable, IHealthStatus
 {
     public EnemyShipInfo Info;
     public Ship Target;
@@ -13,6 +13,7 @@ public partial class EnemyShip : AnimatableBody3D, IDamageable
     public Vector3 FormationOffset;
     public Action<EnemyShip> Destroyed;
     public float Health { get; private set; }
+    public float MaxHealth => Info.Hull;
     public Team Team => Team.Bug;
     public bool IsAlive => Health > 0;
     float _fireTime = 3f;

@@ -54,9 +54,9 @@ public static class Database
         },
         "scattergun" => new WeaponStats
         {
-            Id = id, DisplayName = "Scattergun", Slot = 3, AmmoType = "shells", Damage = 9f, FireRate = 1.3f, Range = 30f,
-            MagazineSize = 6, ReloadTime = 2.2f, SpreadDegrees = 6f, Pellets = 9, Automatic = false,
-            TracerColor = new Color(1f, 0.8f, 0.4f), BodyColor = new Color(0.45f, 0.3f, 0.15f),
+            Id = id, DisplayName = "Scattergun", Slot = 3, AmmoType = "shells", Damage = 100f, FireRate = 1.3f, Range = 18.288f,
+            MagazineSize = 6, ReloadTime = 2.2f, SpreadDegrees = 0f, ConeDegrees = 6f, Automatic = false,
+            TracerColor = new Color(1f, 1f, 0.05f), BodyColor = new Color(0.45f, 0.3f, 0.15f),
         },
         "spike_launcher" => new WeaponStats
         {

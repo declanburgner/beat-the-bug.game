@@ -52,6 +52,18 @@ public interface IInteractable
     void Interact(Player.PlayerController player);
 }
 
+public interface IHealthStatus
+{
+    float Health { get; }
+    float MaxHealth { get; }
+    bool IsAlive { get; }
+}
+
+public interface IHealable : IHealthStatus
+{
+    void Heal(float amount);
+}
+
 public interface ILevel
 {
     void SyncToState();
@@ -78,6 +90,7 @@ public static class Damage
     public static Vector3 AimPoint(Node3D n)
     {
         if (n is World.FactionNpc npc) return n.GlobalPosition + Vector3.Up * npc.AimHeight;
+        if (n is World.TrainingDummy) return n.GlobalPosition + Vector3.Up;
         if (n is CharacterBody3D) return n.GlobalPosition + Vector3.Up * 1.2f;
         return n.GlobalPosition;
     }

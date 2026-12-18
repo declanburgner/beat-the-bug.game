@@ -24,6 +24,7 @@ All art, audio and levels are generated in code with placeholder primitives. The
 | Reload | R |
 | Melee | V |
 | Switch weapon | 1-7, mouse wheel |
+| Select health melons | 8 (or mouse wheel when carrying melons) |
 | Deploy landing legs | G |
 | Pause | Esc |
 
@@ -39,6 +40,60 @@ All art, audio and levels are generated in code with placeholder primitives. The
    - Your squad flies with you in escort fighters: in formation as you dive to land, set down around your ship, then fight beside you on foot. They also appear behind your ship on the star map. Squad members who die are lost.
    - Attacking a faction makes that world hostile.
    - Return to your ship to leave.
+5. **Home ship**: a permanently labeled, selectable blue ship on the star map, separate from the 25 worlds. Choose **Dock at home ship** from its panel (or use the **Home ship (safe haven)** button from any destination panel). Its interior has no live bugs or spawners. Talk to merchants and open room doors with **E**. Continue resumes aboard the home ship in the hangar.
+
+### Home-ship rooms
+
+- **Hangar:** your arrival room, parked ship, travelling troops, mechanic and star-map exit terminal.
+- **Hall:** connects the hangar to the other rooms. Going forward from the hangar, the **weapons testing room** is the first door on the right, the **cafeteria** is the second door on the right, and the **cockpit / planning room** is straight ahead.
+- **Merch store:** through the door on the hall's **left**. A merchant sells the **squirrel balloon for 100 score** and **White Bunny, Foxy and Chameleon pets for 250 score each**. You have **separate saved slots: one held cosmetic and one pet**. Buying a new pet replaces only your previous pet, not your balloon; buying a balloon does not replace your pet. Your balloon is held low on screen in your **left hand only while aboard the home ship**. It hides during missions and battles and automatically reappears when you return home. Weapons and food switch independently in your **right hand** using their normal keys or the mouse wheel. No cosmetic selection key is needed. The balloon is a glossy brown squirrel with ears, buck teeth and a large curled tail, held by a short string, with no collision, damage, healing, buffs or other gameplay effects. Existing ship-balloon purchases become squirrel balloons at no extra cost.
+- **Weapons testing room:** ammo merchant, marked firing lane and a straw Whimp dummy. Weapons work only in this room. The dummy takes direct and damage-over-time hits, reports damage, and resets two seconds after defeat. It never attacks or awards score; firing still consumes normal ammunition.
+- **Cafeteria:** tables and **Chef Skippy**, a squirrel in a white chef's hat with his name tag just above him, selling the former melon merchant's healing items at unchanged prices. A squirrel balloon is hidden under a table as a decoration, not a collectible.
+- **Cockpit / planning room:** planning table, star-map console and troop recruiter.
+
+Only the current room is loaded. Using a door frees the previous room's geometry, lights, NPCs, dummy, projectiles and effects before creating the destination room. The player, inventory, HUD and purchases persist between rooms; troops wait in the hangar.
+
+Pets are passive, immortal cosmetic companions with effectively infinite health: they cannot take damage, attack, attract enemies, block shots or push units. They follow you on foot at home and during missions and battles, travel between home rooms, and catch up after teleports or respawns. At home they stay ahead and slightly to your left, rather than hiding behind the camera; look toward the floor to see them. During missions they follow behind as before. Unlike the balloon, pets do not hide during combat. Only one pet follows at a time; replaced pets are not kept in a collection. Older saves start without a pet.
+
+## Home-ship merchants and health melons
+
+| Purchase | Score |
+| --- | --- |
+| 100 fuel | 100 |
+| 30 cells | 100 |
+| 12 scattergun shells | 100 |
+| 10 spikes | 100 |
+| 2 rockets | 100 |
+| Repair 50% of maximum ship hull (capped at full hull) | 500 |
+| 10 health melons | 250 |
+| Hire one human survivor troop | 1000 |
+| White Bunny pet | 250 |
+| Foxy pet | 250 |
+| Chameleon pet | 250 |
+
+Purchases save immediately. Insufficient score, insufficient space for a full ammo pack, or an already fully repaired ship costs nothing and displays an explanation.
+
+Select **health melons with 8**; they look like red apples with stems and leaves. **Left-click** consumes one to heal yourself by 10; aim at a nearby injured unit and press **E** to consume one and heal it by 10. Healing is capped at maximum health; dead or fully healthy units consume nothing. Melons are saved and carried between missions. Switching back to 1-7 returns to a weapon.
+
+Units have no overhead health bars. Aim at a nearby living unit without the healing item equipped and press **E** to hear its current and maximum health. Normal conversations and merchant trading still work on that same press. Merchants are located in their respective home-ship rooms.
+
+Hired troops join your squad immediately, appear when you next enter the hangar, and travel with you to later missions. Hiring is saved, does not grant a species alliance, and costs nothing if you lack 1000 score or your squad has reached the existing 12-troop deployment limit.
+
+Pulse rifle and spike launcher shots have clearly visible, glowing tracers: 0.08 metres wide, lasting 0.15 seconds and 0.22 seconds respectively. Shot damage, accuracy, poison, ammunition use and instant hit detection are unchanged.
+
+Each scattergun blast shows a **semi-transparent, emissive yellow cone for 0.5 seconds**, starting at the barrel. It replaces the random pellets and hits every hostile enemy inside the cone once, instantly; walls block damage, and allies and neutral units are unharmed. The range dummy also takes cone damage. The cone is **four times wider** than the original 6-degree half-angle cone at the same forward distance, for both visuals and damage, and now reaches **60 feet** with 10-foot damage bands:
+
+| Distance | Damage per enemy |
+| --- | --- |
+| Up to 10 feet | 100 |
+| Over 10, up to 20 feet | 50 |
+| Over 20, up to 30 feet | 25 |
+| Over 30, up to 40 feet | 12 |
+| Over 40, up to 50 feet | 6 |
+| Over 50, up to 60 feet | 3 |
+| Beyond 60 feet | 0 |
+
+These are continuous bands with no gaps between whole-foot values. The scattergun still uses one shell per click, holds six shells, reloads in 2.2 seconds and fires at most 1.3 times per second.
 
 The player jumps three times the original height, with unchanged gravity. Allied ship thrusters glow blue regardless of faction colors.
 

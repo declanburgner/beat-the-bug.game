@@ -6,7 +6,7 @@ using Godot;
 namespace BeatTheBug.Ship;
 
 /// <summary>The player's ship: hull, turret, retractable landing legs, cockpit camera, boarding hatch.</summary>
-public partial class Ship : AnimatableBody3D, IDamageable
+public partial class Ship : AnimatableBody3D, IDamageable, IHealthStatus
 {
     public const float LegClearance = 2.3f;
 
@@ -20,6 +20,8 @@ public partial class Ship : AnimatableBody3D, IDamageable
     public Action OnBoard;
 
     public Team Team => Team.Player;
+    public float Health => Main.State?.ShipHull ?? 100f;
+    public float MaxHealth => Main.State?.ShipMaxHull ?? 100f;
     public bool IsAlive => Main.State == null || Main.State.ShipHull > 0;
 
     readonly Node3D[] _legs = new Node3D[3];
@@ -46,7 +48,7 @@ public partial class Ship : AnimatableBody3D, IDamageable
         SetLegs(false, true);
     }
 
-    void BuildModel()
+    public static void BuildHull(Node3D parent)
     {
         var hull = Mat.Color(new Color(0.55f, 0.58f, 0.62f), 0.4f, 0.6f);
         var dark = Mat.Color(new Color(0.2f, 0.22f, 0.25f), 0.5f, 0.5f);
@@ -54,17 +56,23 @@ public partial class Ship : AnimatableBody3D, IDamageable
         var glass = Mat.Transparent(new Color(0.3f, 0.7f, 0.9f, 0.35f));
         var glow = Mat.Emissive(new Color(0.3f, 0.7f, 1f), 4f);
 
-        Mat.Box(this, new Vector3(3.2f, 1.6f, 7f), new Vector3(0, 0, 0.8f), hull);
-        Mat.Add(this, new PrismMesh { Size = new Vector3(3.2f, 1.6f, 2.6f) }, new Vector3(0, 0, -3.95f), hull, new Vector3(-90, 0, 0));
-        Mat.Sphere(this, 0.9f, new Vector3(0, 0.75f, -3.3f), glass, new Vector3(1.1f, 0.6f, 1.6f));
-        Mat.Box(this, new Vector3(9f, 0.25f, 2.6f), new Vector3(0, -0.1f, 1.8f), hull);
-        Mat.Box(this, new Vector3(9.05f, 0.27f, 0.3f), new Vector3(0, -0.1f, 0.9f), stripe);
-        Mat.Box(this, new Vector3(0.25f, 1.8f, 1.8f), new Vector3(0, 1.4f, 3.4f), hull);
+        Mat.Box(parent, new Vector3(3.2f, 1.6f, 7f), new Vector3(0, 0, 0.8f), hull);
+        Mat.Add(parent, new PrismMesh { Size = new Vector3(3.2f, 1.6f, 2.6f) }, new Vector3(0, 0, -3.95f), hull, new Vector3(-90, 0, 0));
+        Mat.Sphere(parent, 0.9f, new Vector3(0, 0.75f, -3.3f), glass, new Vector3(1.1f, 0.6f, 1.6f));
+        Mat.Box(parent, new Vector3(9f, 0.25f, 2.6f), new Vector3(0, -0.1f, 1.8f), hull);
+        Mat.Box(parent, new Vector3(9.05f, 0.27f, 0.3f), new Vector3(0, -0.1f, 0.9f), stripe);
+        Mat.Box(parent, new Vector3(0.25f, 1.8f, 1.8f), new Vector3(0, 1.4f, 3.4f), hull);
         for (int i = -1; i <= 1; i += 2)
         {
-            Mat.Cylinder(this, 0.5f, 0.6f, 1.6f, new Vector3(i * 1.1f, 0, 4.6f), dark, new Vector3(90, 0, 0));
-            Mat.Cylinder(this, 0.42f, 0.42f, 0.05f, new Vector3(i * 1.1f, 0, 5.42f), glow, new Vector3(90, 0, 0));
+            Mat.Cylinder(parent, 0.5f, 0.6f, 1.6f, new Vector3(i * 1.1f, 0, 4.6f), dark, new Vector3(90, 0, 0));
+            Mat.Cylinder(parent, 0.42f, 0.42f, 0.05f, new Vector3(i * 1.1f, 0, 5.42f), glow, new Vector3(90, 0, 0));
         }
+    }
+
+    void BuildModel()
+    {
+        BuildHull(this);
+        var dark = Mat.Color(new Color(0.2f, 0.22f, 0.25f), 0.5f, 0.5f);
         _thrust = new CpuParticles3D
         {
             Amount = 40, Lifetime = 0.4f, Position = new Vector3(0, 0, 5.5f), Direction = new Vector3(0, 0, 1), Spread = 8f,

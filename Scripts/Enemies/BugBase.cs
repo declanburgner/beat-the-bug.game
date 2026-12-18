@@ -8,7 +8,7 @@ namespace BeatTheBug.Enemies;
 public enum BugState { Idle, Patrol, Alert, Chase, Attack, Dead }
 
 /// <summary>Shared bug AI: state machine, navigation, melee attacks, status effects, death.</summary>
-public abstract partial class BugBase : CharacterBody3D, IDamageable
+public abstract partial class BugBase : CharacterBody3D, IDamageable, IHealable
 {
     public const float DamageMultiplier = 1.5f;
     protected const float WindupTime = 0.35f;
@@ -16,6 +16,8 @@ public abstract partial class BugBase : CharacterBody3D, IDamageable
 
     public EnemyStats Stats { get; private set; }
     public float Health { get; protected set; }
+    public float MaxHealth => Stats.MaxHealth;
+    public void Heal(float amount) { if (IsAlive) Health = Mathf.Min(MaxHealth, Health + amount); }
     public BugState State { get; private set; } = BugState.Patrol;
     public Node3D ForcedTarget { get; set; }
     public Node3D CurrentTarget => Target;

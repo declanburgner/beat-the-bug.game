@@ -7,13 +7,17 @@ using Godot;
 namespace BeatTheBug.World;
 
 /// <summary>Faction member. Fights bugs; shoots the player if the faction is hostile; follows when allied.</summary>
-public partial class FactionNpc : CharacterBody3D, IDamageable, IInteractable
+public partial class FactionNpc : CharacterBody3D, IDamageable, IInteractable, IHealable
 {
     public Settlement Settlement;
     public bool IsLeader;
+    public bool IsChef;
     /// <summary>Part of the player's travelling squad: always follows the player and never turns on them.</summary>
     public bool IsTroop;
-    public float Health = 90f;
+    public float Health { get; set; } = 90f;
+    public float MaxHealth => 90f;
+    public System.Action<FactionNpc> OnTrade;
+    public void Heal(float amount) { if (IsAlive) Health = Mathf.Min(MaxHealth, Health + amount); }
 
     Vector3 _home;
     Node3D _target;
@@ -27,10 +31,10 @@ public partial class FactionNpc : CharacterBody3D, IDamageable, IInteractable
 
     public Team Team => Team.Neutral;
     public bool IsAlive => Health > 0;
-    public string Prompt => IsLeader ? $"Talk to {Settlement.Name} leader" : "Talk";
+    public string Prompt => OnTrade != null ? "Trade with merchant" : IsLeader ? $"Talk to {Settlement.Name} leader" : "Talk";
     public bool CanInteract => IsAlive && (IsTroop || Settlement.Rel != Relationship.Hostile);
     public float AimHeight => IsSquirrel ? 0.5f : 1.2f;
-    bool Hostile => !IsTroop && Settlement.Rel == Relationship.Hostile;
+    public bool Hostile => !IsTroop && Settlement.Rel == Relationship.Hostile;
     bool IsSquirrel => Settlement.Faction == FactionId.Squirrels;
 
     public override void _Ready()
@@ -66,6 +70,7 @@ public partial class FactionNpc : CharacterBody3D, IDamageable, IInteractable
             default: cloth = new Color(0.25f, 0.4f, 0.6f); skin = new Color(0.85f, 0.7f, 0.55f); break;
         }
         if (IsLeader) cloth = cloth.Lightened(0.3f);
+        if (IsChef) cloth = Colors.White;
         _body = new StandardMaterial3D { AlbedoColor = cloth, EmissionEnabled = true, Emission = Colors.Black };
         var root = new Node3D { Scale = new Vector3(1, height, 1) };
         AddChild(root);
@@ -79,6 +84,9 @@ public partial class FactionNpc : CharacterBody3D, IDamageable, IInteractable
             Mat.Sphere(root, 0.06f, new Vector3(0.07f, 1.83f, -0.14f), Mat.Color(Colors.Black, 0.1f));
         }
         if (IsLeader) Mat.Box(root, new Vector3(0.5f, 0.06f, 0.4f), new Vector3(0, 1.98f, 0), Mat.Emissive(new Color(1f, 0.85f, 0.3f), 1f));
+        if (IsChef)
+            BuildChefHat(root, new Vector3(0, 1.96f, 0), 1f);
+        if (OnTrade != null) return;
         _gun = new Node3D { Position = new Vector3(0.25f, 1.25f, -0.25f) };
         AddChild(_gun);
         Mat.Box(_gun, new Vector3(0.08f, 0.1f, 0.6f), Vector3.Zero, Mat.Color(new Color(0.15f, 0.15f, 0.15f), 0.5f, 0.6f));
@@ -109,6 +117,18 @@ public partial class FactionNpc : CharacterBody3D, IDamageable, IInteractable
         }
         if (IsLeader)
             Mat.Box(_squirrelHead, new Vector3(0.2f, 0.04f, 0.15f), Vector3.Up * 0.2f, Mat.Color(new Color(1f, 0.5f, 0.05f)));
+        if (IsChef) BuildChefHat(_squirrelHead, Vector3.Up * 0.25f, 0.75f);
+    }
+
+    static void BuildChefHat(Node3D parent, Vector3 position, float scale)
+    {
+        var hat = new Node3D { Name = "ChefHat", Position = position, Scale = Vector3.One * scale };
+        parent.AddChild(hat);
+        var white = Mat.Color(Colors.White);
+        Mat.Cylinder(hat, 0.2f, 0.2f, 0.12f, Vector3.Up * 0.06f, white);
+        Mat.Cylinder(hat, 0.24f, 0.18f, 0.28f, Vector3.Up * 0.24f, white);
+        for (int i = -1; i <= 1; i++)
+            Mat.Sphere(hat, 0.14f, new Vector3(i * 0.12f, 0.4f, 0), white);
     }
 
     public override void _PhysicsProcess(double delta)
@@ -184,6 +204,7 @@ public partial class FactionNpc : CharacterBody3D, IDamageable, IInteractable
 
     Node3D PickTarget()
     {
+        if (Main.I?.LevelRoot is HomeShipLevel) return null;
         if (Hostile)
         {
             var p = GetTree().GetFirstNodeInGroup("player") as PlayerController;
@@ -252,6 +273,7 @@ public partial class FactionNpc : CharacterBody3D, IDamageable, IInteractable
     public void TakeDamage(DamageInfo info)
     {
         if (!IsAlive) return;
+        if (Main.I?.LevelRoot is HomeShipLevel) return;
         // Squad troops shrug off friendly fire.
         if (IsTroop && info.Source is PlayerController) return;
         Health -= info.Amount;
@@ -290,7 +312,8 @@ public partial class FactionNpc : CharacterBody3D, IDamageable, IInteractable
     public void Interact(PlayerController player)
     {
         if (!CanInteract) return;
-        if (IsLeader) Settlement.OnTalk?.Invoke(this);
+        if (OnTrade != null) OnTrade(this);
+        else if (IsLeader) Settlement.OnTalk?.Invoke(this);
         else
         {
             string line = IsSquirrel && Settlement.Rel != Relationship.Allied ? "these bug have stolen are nuts. help as get them back!"

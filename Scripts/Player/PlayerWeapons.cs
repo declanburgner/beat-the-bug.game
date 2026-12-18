@@ -16,13 +16,34 @@ public partial class PlayerWeapons : Node3D
     int _index;
     float _cooldown, _reloadT, _heat, _fuelAccum, _meleeCd, _kick, _bobT, _meleeSwing;
     bool _reloading, _overheated, _flaming;
-    Node3D _viewmodel, _muzzle;
+    Node3D _viewmodel, _muzzle, _cosmeticViewmodel;
+    CosmeticKind _displayedCosmetic;
     CpuParticles3D _flame;
     OmniLight3D _flameLight;
     AudioStreamPlayer _flameSound;
 
     GameState S => Main.State;
     public WeaponStats Current => _owned.Count > 0 ? _owned[_index] : null;
+    public bool MelonsEquipped { get; private set; }
+
+    public void UseHealthMelon(IHealable target)
+    {
+        bool healed = S.TryUseHealthMelon(target, out string message);
+        PlayerHud.Current?.ShowMessage(message, healed ? new Color(0.5f, 1f, 0.5f) : Colors.Orange);
+        if (healed)
+        {
+            Sfx.Play2D(this, "pickup", -6f);
+            Main.I.SaveGame(false);
+        }
+    }
+
+    void EquipHealthMelons()
+    {
+        StopFiring();
+        _reloading = false;
+        MelonsEquipped = true;
+        BuildViewmodel();
+    }
 
     public override void _Ready()
     {
@@ -30,6 +51,9 @@ public partial class PlayerWeapons : Node3D
         SortOwned();
         _viewmodel = new Node3D { Position = new Vector3(0.28f, -0.26f, -0.5f) };
         AddChild(_viewmodel);
+        _cosmeticViewmodel = new Node3D { Name = "LeftHandCosmetic", Position = new Vector3(-0.28f, -0.42f, -0.5f) };
+        AddChild(_cosmeticViewmodel);
+        UpdateCosmetic();
         _flameSound = new AudioStreamPlayer { Stream = Sfx.Get("flame"), VolumeDb = -6f };
         AddChild(_flameSound);
         BuildViewmodel();
@@ -98,8 +122,9 @@ public partial class PlayerWeapons : Node3D
 
     void Switch(int idx)
     {
-        if (idx < 0 || idx >= _owned.Count || (idx == _index && _viewmodel.GetChildCount() > 0)) return;
+        if (idx < 0 || idx >= _owned.Count || (!MelonsEquipped && idx == _index && _viewmodel.GetChildCount() > 0)) return;
         StopFiring();
+        MelonsEquipped = false;
         _index = idx;
         _reloading = false;
         BuildViewmodel();
@@ -113,10 +138,41 @@ public partial class PlayerWeapons : Node3D
         if (_flameSound != null && _flameSound.Playing) _flameSound.Stop();
     }
 
+    void UpdateCosmetic()
+    {
+        _cosmeticViewmodel.Visible = Player.GetParent() is World.HomeShipLevel;
+        if (_displayedCosmetic == S.Cosmetic) return;
+        foreach (var child in _cosmeticViewmodel.GetChildren())
+        {
+            _cosmeticViewmodel.RemoveChild(child);
+            child.QueueFree();
+        }
+        switch (S.Cosmetic)
+        {
+            case CosmeticKind.None:
+                break;
+            case CosmeticKind.SquirrelBalloon:
+                SquirrelBalloonVisual.Build(_cosmeticViewmodel);
+                break;
+            default:
+                throw new System.InvalidOperationException($"Unknown cosmetic: {S.Cosmetic}");
+        }
+        _displayedCosmetic = S.Cosmetic;
+    }
+
     void BuildViewmodel()
     {
         foreach (var c in _viewmodel.GetChildren()) c.QueueFree();
         _flame = null;
+        if (MelonsEquipped)
+        {
+            var apple = Mat.Color(new Color(0.8f, 0.08f, 0.04f), 0.4f);
+            Mat.Sphere(_viewmodel, 0.14f, new Vector3(-0.045f, 0, 0), apple, new Vector3(0.85f, 1f, 1f));
+            Mat.Sphere(_viewmodel, 0.14f, new Vector3(0.045f, 0, 0), apple, new Vector3(0.85f, 1f, 1f));
+            Mat.Cylinder(_viewmodel, 0.012f, 0.016f, 0.08f, Vector3.Up * 0.16f, Mat.Color(new Color(0.3f, 0.2f, 0.08f)), new Vector3(0, 0, -15));
+            Mat.Sphere(_viewmodel, 0.04f, new Vector3(0.055f, 0.18f, 0), Mat.Color(new Color(0.15f, 0.55f, 0.08f)), new Vector3(1.5f, 0.25f, 0.7f));
+            return;
+        }
         var w = Current;
         if (w == null) return;
         var body = Mat.Color(w.BodyColor, 0.5f, 0.4f);
@@ -171,27 +227,45 @@ public partial class PlayerWeapons : Node3D
     public override void _UnhandledInput(InputEvent e)
     {
         if (Player == null || !Player.InputEnabled) return;
+        if (e.IsActionPressed("health_melons")) EquipHealthMelons();
         for (int slot = 1; slot <= 7; slot++)
             if (e.IsActionPressed($"weapon_{slot}"))
             {
                 int idx = _owned.FindIndex(w => w.Slot == slot);
                 if (idx >= 0) Switch(idx);
             }
-        if (e is InputEventMouseButton mb && mb.Pressed && _owned.Count > 1)
+        if (e is InputEventMouseButton mb && mb.Pressed)
         {
-            if (mb.ButtonIndex == MouseButton.WheelUp) Switch((_index + 1) % _owned.Count);
-            else if (mb.ButtonIndex == MouseButton.WheelDown) Switch((_index - 1 + _owned.Count) % _owned.Count);
+            bool includeMelons = S.HealthMelons > 0 || MelonsEquipped;
+            int count = _owned.Count + (includeMelons ? 1 : 0);
+            int current = MelonsEquipped ? _owned.Count : _index;
+            int direction = mb.ButtonIndex == MouseButton.WheelUp ? 1 : mb.ButtonIndex == MouseButton.WheelDown ? -1 : 0;
+            if (direction != 0 && count > 0)
+            {
+                int next = (current + direction + count) % count;
+                if (next < _owned.Count) Switch(next);
+                else EquipHealthMelons();
+            }
         }
     }
 
     public override void _PhysicsProcess(double delta)
     {
         float dt = (float)delta;
+        UpdateCosmetic();
         var w = Current;
         if (w == null || Player == null) return;
         _cooldown -= dt;
         _meleeCd -= dt;
         bool canAct = Player.InputEnabled && Player.IsAlive;
+        if (MelonsEquipped)
+        {
+            if (canAct && Input.IsActionJustPressed("fire")) UseHealthMelon(Player);
+            AnimateViewmodel(dt);
+            PlayerHud.Current?.SetWeapon("HEALTH MELONS", $"{S.HealthMelons} remaining", -1f, "Left click: heal self | E: heal unit");
+            return;
+        }
+        if (Main.I.LevelRoot is World.HomeShipLevel { WeaponsAllowed: false }) canAct = false;
 
         if (w.Kind == WeaponKind.Flamethrower) UpdateFlamethrower(w, dt, canAct);
         else if (w.Kind == WeaponKind.Cutlass)
@@ -301,6 +375,39 @@ public partial class PlayerWeapons : Node3D
         Sfx.Play2D(this, "click", -3f);
     }
 
+    public static float ScatterDamage(float distance)
+    {
+        const float foot = 0.3048f;
+        if (distance <= 10 * foot) return 100;
+        if (distance <= 20 * foot) return 50;
+        if (distance <= 30 * foot) return 25;
+        if (distance <= 40 * foot) return 12;
+        if (distance <= 50 * foot) return 6;
+        if (distance <= 60 * foot) return 3;
+        return 0;
+    }
+
+    void ShootScattergun(WeaponStats w, Vector3 forward)
+    {
+        var origin = _muzzle.GlobalPosition;
+        float halfAngle = Mathf.RadToDeg(Mathf.Atan(4f * Mathf.Tan(Mathf.DegToRad(w.ConeDegrees))));
+        Fx.ScatterCone(Player, origin, forward, w.Range, halfAngle);
+        float cosCone = Mathf.Cos(Mathf.DegToRad(halfAngle));
+        foreach (var node in GetTree().GetNodesInGroup("damageable"))
+        {
+            if (node is not Node3D target || node is not IDamageable damageable || !damageable.IsAlive) continue;
+            if (damageable.Team != Team.Bug && target is not World.FactionNpc { Hostile: true }
+                && target is not World.TrainingDummy) continue;
+            var point = Damage.AimPoint(target);
+            var to = point - origin;
+            float distance = to.Length();
+            if (distance > w.Range || to.Dot(forward) < distance * cosCone) continue;
+            float amount = ScatterDamage(distance);
+            if (amount <= 0 || !Damage.HasLineOfSight(Player, origin, point)) continue;
+            damageable.TakeDamage(new DamageInfo(amount, DamageType.Normal, Player, point, forward));
+        }
+    }
+
     void Shoot(WeaponStats w)
     {
         var cam = Player.Camera;
@@ -310,6 +417,11 @@ public partial class PlayerWeapons : Node3D
         string snd = w.Id switch { "scattergun" => "shotgun", "spike_launcher" => "spike", _ => "pulse" };
         Sfx.Play2D(this, snd, -4f);
         Fx.Flash(this, _muzzle.GlobalPosition, w.TracerColor, 2f, 5f, 0.06f);
+        if (w.Id == "scattergun")
+        {
+            ShootScattergun(w, -b.Z);
+            return;
+        }
         if (w.Kind == WeaponKind.Rocket)
         {
             var rocket = new PlayerRocket { Shooter = Player, Direction = -b.Z, DamageAmount = w.Damage, MaxRange = w.Range };
@@ -334,7 +446,12 @@ public partial class PlayerWeapons : Node3D
                 }
                 else Fx.Burst(Player, end, new Color(0.6f, 0.55f, 0.5f), 5, 3f, 0.04f, 0.4f);
             }
-            Fx.Tracer(Player, _muzzle.GlobalPosition, end, w.TracerColor, w.Pellets > 1 ? 0.015f : 0.03f);
+            if (w.Id == "pulse_rifle")
+                Fx.Tracer(Player, _muzzle.GlobalPosition, end, w.TracerColor, 0.08f, 0.15f);
+            else if (w.Id == "spike_launcher")
+                Fx.Tracer(Player, _muzzle.GlobalPosition, end, w.TracerColor, 0.08f, 0.22f);
+            else
+                Fx.Tracer(Player, _muzzle.GlobalPosition, end, w.TracerColor, w.Pellets > 1 ? 0.015f : 0.03f);
         }
     }
 

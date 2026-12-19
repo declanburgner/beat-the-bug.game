@@ -16,8 +16,22 @@ public class BugOutpost
     public bool Cleared;
     public Action<BugOutpost> OnCleared;
     readonly List<BugBase> _bugs = new();
+    readonly List<CombatTurret> _turrets = new();
 
-    public int Remaining => _bugs.Count;
+    public int Remaining => _bugs.Count + _turrets.Count;
+
+    void CheckCleared()
+    {
+        if (Remaining != 0 || Cleared) return;
+        Cleared = true;
+        OnCleared?.Invoke(this);
+    }
+
+    public void Register(CombatTurret turret)
+    {
+        _turrets.Add(turret);
+        turret.Destroyed += t => { _turrets.Remove(t); CheckCleared(); };
+    }
 
     public void Register(BugBase b)
     {
@@ -26,11 +40,7 @@ public class BugOutpost
         b.Died += x =>
         {
             _bugs.Remove(x);
-            if (_bugs.Count == 0 && !Cleared)
-            {
-                Cleared = true;
-                OnCleared?.Invoke(this);
-            }
+            CheckCleared();
         };
     }
 }

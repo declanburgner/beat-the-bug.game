@@ -210,9 +210,7 @@ public partial class PlayerWeapons : Node3D
                 _muzzle.Position = new Vector3(0, 0.03f, -0.62f);
                 break;
             case "spike_launcher":
-                Mat.Box(_viewmodel, new Vector3(0.1f, 0.12f, 0.6f), Vector3.Zero, body);
-                for (int i = 0; i < 4; i++)
-                    Mat.Cylinder(_viewmodel, 0f, 0.02f, 0.12f, new Vector3(0, 0.1f, -0.2f + i * 0.1f), Mat.Emissive(new Color(0.5f, 1f, 0.2f), 1.5f));
+                BuildSpikeLauncherModel(_viewmodel, w.BodyColor);
                 _muzzle.Position = new Vector3(0, 0.01f, -0.35f);
                 break;
             default:
@@ -222,6 +220,14 @@ public partial class PlayerWeapons : Node3D
                 _muzzle.Position = new Vector3(0, 0.01f, -0.4f);
                 break;
         }
+    }
+
+    public static void BuildSpikeLauncherModel(Node3D parent, Color bodyColor)
+    {
+        Mat.Box(parent, new Vector3(0.1f, 0.12f, 0.6f), Vector3.Zero, Mat.Color(bodyColor, 0.5f, 0.4f));
+        for (int i = 0; i < 4; i++)
+            Mat.Cylinder(parent, 0f, 0.02f, 0.12f, new Vector3(0, 0.1f, -0.2f + i * 0.1f),
+                Mat.Emissive(new Color(0.5f, 1f, 0.2f), 1.5f));
     }
 
     public override void _UnhandledInput(InputEvent e)

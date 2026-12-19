@@ -23,6 +23,7 @@ All art, audio and levels are generated in code with placeholder primitives. The
 | Interact | E |
 | Reload | R |
 | Melee | V |
+| Place / pick up turret | Q (aim at nearby level ground / your turret) |
 | Switch weapon | 1-7, mouse wheel |
 | Select health melons | 8 (or mouse wheel when carrying melons) |
 | Deploy landing legs | G |
@@ -53,7 +54,7 @@ All art, audio and levels are generated in code with placeholder primitives. The
 
 Only the current room is loaded. Using a door frees the previous room's geometry, lights, NPCs, dummy, projectiles and effects before creating the destination room. The player, inventory, HUD and purchases persist between rooms; troops wait in the hangar.
 
-Pets are passive, immortal cosmetic companions with effectively infinite health: they cannot take damage, attack, attract enemies, block shots or push units. They follow you on foot at home and during missions and battles, travel between home rooms, and catch up after teleports or respawns. At home they stay ahead and slightly to your left, rather than hiding behind the camera; look toward the floor to see them. During missions they follow behind as before. Unlike the balloon, pets do not hide during combat. Only one pet follows at a time; replaced pets are not kept in a collection. Older saves start without a pet.
+Pets are passive, immortal cosmetic companions with effectively infinite health: they cannot take damage, attack, attract enemies, block shots or push units. They follow you on foot at home and during missions and battles, travel between home rooms, and catch up after teleports or respawns. Pets keep at least **5 feet** of horizontal clearance from their owner: they avoid moving into that area and back away if you approach them. At home they stay ahead and slightly to your left, rather than hiding behind the camera; look toward the floor to see them. During missions they follow behind as before. Unlike the balloon, pets do not hide during combat. Only one pet follows at a time; replaced pets are not kept in a collection. Older saves start without a pet.
 
 ## Home-ship merchants and health melons
 
@@ -67,11 +68,16 @@ Pets are passive, immortal cosmetic companions with effectively infinite health:
 | Repair 50% of maximum ship hull (capped at full hull) | 500 |
 | 10 health melons | 250 |
 | Hire one human survivor troop | 1000 |
+| Deployable pulse turret | 500 |
 | White Bunny pet | 250 |
 | Foxy pet | 250 |
 | Chameleon pet | 250 |
 
 Purchases save immediately. Insufficient score, insufficient space for a full ammo pack, or an already fully repaired ship costs nothing and displays an explanation.
+
+The ammo merchant sells deployable turrets for **500 score each**; unused turrets are saved, and you may buy and place multiple. On a mission, aim at nearby unobstructed level ground and press **Q** to place one. Aim at your own nearby active, unoccupied turret and press **Q** to pick it up again, even if your inventory is empty. It returns to your saved inventory with its remaining health; recovered turrets are deployed before unused purchases, most recently recovered first. Enemy and destroyed turrets cannot be picked up. Deployed turrets left behind last only for the current mission and are not refunded on leaving or reloading. Each turret starts with **100 health**, automatically fires a **14-damage pulse every 2 seconds** at nearby bugs, spawners or enemy turrets, and does not consume your ammunition. Press **E** on a deployed turret to control it: aim with the mouse, fire with left click (one-second cooldown), and press **E** again to return to the player. A destroyed controlled turret returns control automatically.
+
+Each planetary outpost has a **50% chance of one enemy turret**. It has **100 health** and fires a poison spike every **4 seconds** at nearby targets; it must be destroyed to clear its outpost. Destroyed outpost turrets stay destroyed on revisits.
 
 Select **health melons with 8**; they look like red apples with stems and leaves. **Left-click** consumes one to heal yourself by 10; aim at a nearby injured unit and press **E** to consume one and heal it by 10. Healing is capped at maximum health; dead or fully healthy units consume nothing. Melons are saved and carried between missions. Switching back to 1-7 returns to a weapon.
 
@@ -107,7 +113,7 @@ Mid and Large bugs control only their own molts, with a hard limit of three livi
 
 Collect bazookas, laser cutlasses and flame flamberges from generated world weapon caches alongside the existing weapons:
 
-- **Bazooka (5):** launches visible rockets at 45 m/s, up to 150 metres. Direct hits deal 400 damage; explosions damage nearby targets within 5 metres with distance falloff. Ground impacts use the same crater-producing explosion effect, sound and terrain deformation as the ship turret, retaining persistent craters **5 feet wide** (1.524-metre diameter, 0.762-metre radius). Holds one rocket, with a 2.5-second reload; supply crates and allies replenish rockets.
+- **Bazooka (5):** launches visible rockets at 45 m/s, up to 150 metres. Direct hits deal 400 damage; explosions damage nearby targets within 5 metres with distance falloff. Ground impacts create persistent craters **5 feet wide** (1.524-metre diameter, 0.762-metre radius). Holds one rocket, with a 2.5-second reload; supply crates and allies replenish rockets.
 - **Laser Cutlass (6):** left-click to swing a glowing blade, dealing 50 melee damage within 3 metres. Each swing has a **0.5-second cooldown**, uses no ammunition, and cannot hit through walls. The melee key also swings the blade while equipped.
 - **Flame Flamberge (7):** left-click to jab forward with a wavy, glowing scarlet blade and crimson hilt. Hits deal approximately 33.33 melee damage within 3 metres and ignite surviving enemies for **0.5 seconds** at approximately 6.67 damage/second. Uses no ammo, has a 0.5-second cooldown, and cannot hit through walls. The melee key also jabs while equipped; repeated hits refresh the burn.
 
@@ -128,6 +134,8 @@ Reinforcements in the ruins, planetary outposts and boarded ships come from larg
 The opening level starts with two yellow towers and one green tower; checkpoints skip earlier sections as before. Planetary threats 1-2 use yellow, threat 3 uses green, and threats 4-5 use red. Warships use yellow towers, factory ships green, and habitation ships red.
 
 Towers attempt to spawn while an opponent is nearby. Each tower supports at most five living bugs, including its spawned bugs' molts, and at most **one living Large Bug**. A Large Bug roll is skipped if that tower's previous Large Bug is still alive; other rolls are unchanged. Towers replace losses until destroyed. Preplaced bosses still start on the map and retain their own molts. Destroying a tower does not kill its surviving brood; finish them to clear the encounter. All bugs, including molts, deal 1.5 times their original damage, including projectiles and poison.
+
+Whenever a tower rolls a Whimp, it independently has a **50% chance to spawn a ranged Whimp** instead. These look like normal flying Whimps holding spike launchers, with the same 22 health and 5-score reward, and count toward the same tower cap. They stop within 18 metres with line of sight and shoot one spike from the launcher every **3 seconds** instead of biting. Spikes travel at 20 metres/second, can be shot down, deal **3.75 impact damage**, and apply slow poison: **1 damage/second for 4 seconds**. Normal Whimps and Large Bug poison are unchanged.
 
 ## Score and respawning
 
@@ -165,6 +173,6 @@ In space battles, use the mouse to steer, WASD to fly, Space/Ctrl to rise/dive, 
 
 Enemy ship lasers fire straight forward along the ship's heading, not toward the player. Ships only fire when the player is within 500 metres and within 10 degrees of their nose; the forward laser must actually intersect your ship to deal damage.
 
-During planetary descent, your turret lasers reach 3,000 metres so you can bombard the ground from entry altitude. Terrain hits explode and excavate a crater within a 15-foot (4.572-metre) radius. The visible terrain, ground height and collision update together, and craters persist in that world's save data. Space-battle turret range and non-terrain impacts are unchanged.
+During planetary descent, your ship cannon reaches 3,000 metres and damages enemy bugs and towers on direct hits. It no longer creates craters or damages the terrain. Existing craters and bazooka terrain deformation remain; space-battle cannon range and damage are unchanged.
 
 Inside a boarded ship, destroy its spawners and remaining bug crew and interact with the reactor at the far end to destabilize the ship. An emergency teleport returns you to your cockpit after two seconds. The terminal near the entrance lets you withdraw without destroying the ship. Ship damage, destroyed ships and defeated crews persist in saves; Continue resumes space battles or boarding.

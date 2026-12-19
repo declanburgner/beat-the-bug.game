@@ -269,6 +269,7 @@ public partial class HomeShipLevel : LevelBase
         ("12 scattergun shells - 100 score", HomeShopItem.Shells),
         ("10 spikes - 100 score", HomeShopItem.Spikes),
         ("2 rockets - 100 score", HomeShopItem.Rockets),
+        ("Deployable pulse turret - 500 score", HomeShopItem.Turret),
     });
 
     void ShowShop(string merchant, IEnumerable<(string Label, HomeShopItem Item)> offers)

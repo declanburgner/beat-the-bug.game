@@ -3,7 +3,7 @@ using BeatTheBug.Data;
 
 namespace BeatTheBug.World;
 
-public enum HomeShopItem { Fuel, Cells, Shells, Spikes, Rockets, Repair, Melons, Troop, SquirrelBalloon, WhiteBunny, Foxy, Chameleon }
+public enum HomeShopItem { Fuel, Cells, Shells, Spikes, Rockets, Repair, Melons, Troop, SquirrelBalloon, WhiteBunny, Foxy, Chameleon, Turret }
 
 public static class HomeShipShop
 {
@@ -19,6 +19,7 @@ public static class HomeShipShop
             HomeShopItem.Repair => ("", 0, 500),
             HomeShopItem.Melons => ("", 10, 250),
             HomeShopItem.Troop => ("", 1, 1000),
+            HomeShopItem.Turret => ("", 1, 500),
             HomeShopItem.SquirrelBalloon => ("", 1, 100),
             HomeShopItem.WhiteBunny or HomeShopItem.Foxy or HomeShopItem.Chameleon => ("", 1, 250),
             _ => throw new System.ArgumentOutOfRangeException(nameof(item)),
@@ -81,6 +82,11 @@ public static class HomeShipShop
         {
             state.HealthMelons += amount;
             message = "Purchased 10 health melons (-250 score). Select them with 8.";
+        }
+        else if (item == HomeShopItem.Turret)
+        {
+            state.Turrets++;
+            message = "Purchased a turret (-500 score). Aim at the ground and press Q to deploy it on a mission.";
         }
         else if (item == HomeShopItem.SquirrelBalloon)
         {

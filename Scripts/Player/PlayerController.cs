@@ -90,6 +90,69 @@ public partial class PlayerController : CharacterBody3D, IDamageable, IHealable
             Head.Rotation = new Vector3(_pitch, 0, 0);
         }
         else if (e.IsActionPressed("interact")) InteractWithFocus();
+        else if (e.IsActionPressed("place_turret")) PlaceTurret();
+    }
+
+    void PlaceTurret()
+    {
+        var state = Main.State;
+        var origin = Camera.GlobalPosition;
+        var aimed = Damage.Ray(this, origin, origin - Camera.GlobalBasis.Z * 3.5f,
+            Layers.World | Layers.Enemy | Layers.Npc | Layers.Ship, GetRid(), false);
+        var aimedTurret = aimed.Count > 0 ? Damage.FindInParents<World.CombatTurret>(aimed["collider"].AsGodotObject() as Node) : null;
+        if (aimedTurret != null)
+        {
+            if (aimedTurret.TryPickUp(state))
+            {
+                ClearInteractionFocus();
+                Main.I.SaveGame(false);
+                PlayerHud.Current?.ShowMessage($"Turret picked up ({aimedTurret.Health:0.#} health). {state.Turrets} available.");
+            }
+            else PlayerHud.Current?.ShowMessage("Only your own active, unoccupied turrets can be picked up.", Colors.Orange);
+            return;
+        }
+        if (!IsAlive || state.Turrets <= 0)
+        {
+            PlayerHud.Current?.ShowMessage("No deployable turrets available.", Colors.Orange);
+            return;
+        }
+        if (GetParent() is World.HomeShipLevel)
+        {
+            PlayerHud.Current?.ShowMessage("Deploy turrets on missions, not aboard the home ship.", Colors.Orange);
+            return;
+        }
+        var hit = Damage.Ray(this, origin, origin - Camera.GlobalBasis.Z * 5f, Layers.World, GetRid(), false);
+        if (hit.Count == 0 || hit["normal"].AsVector3().Y < 0.8f)
+        {
+            PlayerHud.Current?.ShowMessage("Aim at nearby level ground to place a turret.", Colors.Orange);
+            return;
+        }
+        var position = hit["position"].AsVector3();
+        var flat = position - GlobalPosition;
+        flat.Y = 0;
+        if (flat.Length() < 1f)
+        {
+            PlayerHud.Current?.ShowMessage("Place the turret farther away.", Colors.Orange);
+            return;
+        }
+        var query = new PhysicsShapeQueryParameters3D
+        {
+            Shape = new CylinderShape3D { Radius = 0.5f, Height = 1.2f },
+            Transform = new Transform3D(Basis.Identity, position + Vector3.Up * 0.65f),
+            CollisionMask = Layers.World | Layers.Player | Layers.Enemy | Layers.Npc | Layers.Ship,
+            Exclude = new Godot.Collections.Array<Rid> { GetRid() },
+        };
+        if (GetWorld3D().DirectSpaceState.IntersectShape(query, 1).Count != 0)
+        {
+            PlayerHud.Current?.ShowMessage("Not enough space to place a turret.", Colors.Orange);
+            return;
+        }
+        var turret = new World.CombatTurret { InitialHealth = state.NextTurretHealth() };
+        GetParent().AddChild(turret);
+        turret.GlobalPosition = position;
+        state.ConsumeTurret();
+        Main.I.SaveGame(false);
+        PlayerHud.Current?.ShowMessage($"Turret deployed. {state.Turrets} remaining. Press E on it to take control.");
     }
 
     void InteractWithFocus()

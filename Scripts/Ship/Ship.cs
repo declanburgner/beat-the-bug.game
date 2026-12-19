@@ -179,17 +179,9 @@ public partial class Ship : AnimatableBody3D, IDamageable, IHealthStatus
             end = hit["position"].AsVector3();
             var d = Damage.FindInParents<IDamageable>(hit["collider"].AsGodotObject() as Node);
             float mul = Main.State?.TurretDamageMul ?? 1f;
-            if (d != null && d.IsAlive) d.TakeDamage(new DamageInfo(22f * mul, DamageType.Normal, this, end, dir));
+            if (d != null && d.IsAlive && (!bombardment || d.Team == Team.Bug))
+                d.TakeDamage(new DamageInfo(22f * mul, DamageType.Normal, this, end, dir));
             else Fx.Burst(this, end, new Color(0.9f, 0.7f, 0.4f), 8, 6f, 0.1f, 0.6f);
-            if (bombardment)
-            {
-                var terrain = Damage.FindInParents<World.Terrain>(hit["collider"].AsGodotObject() as Node);
-                if (terrain != null)
-                {
-                    const float radius = 15f * 0.3048f;
-                    Fx.CraterExplosion(this, terrain, end, radius);
-                }
-            }
         }
         Fx.Tracer(this, _muzzle.GlobalPosition, end, new Color(1f, 0.85f, 0.4f), 0.08f);
         Sfx.Play2D(this, "turret", -6f);

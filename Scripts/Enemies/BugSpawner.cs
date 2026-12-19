@@ -82,6 +82,7 @@ public partial class BugSpawner : BugBase
     }
 
     protected virtual int RollSpawn() => Rng.RandiRange(0, 99);
+    protected virtual bool RollRangedWhimp() => Rng.RandiRange(0, 1) == 0;
 
     protected override void UpdateSpecial(float dt)
     {
@@ -91,7 +92,9 @@ public partial class BugSpawner : BugBase
         _spawnT = SpawnInterval;
         int roll = RollSpawn();
         if (roll >= LargeThreshold && _brood.Exists(b => b is LargeBug)) return;
-        BugBase bug = roll < WhimpThreshold ? new Whimp() : roll < LargeThreshold ? new MidBug() : new LargeBug();
+        BugBase bug = roll < WhimpThreshold
+            ? RollRangedWhimp() ? new RangedWhimp() : new Whimp()
+            : roll < LargeThreshold ? new MidBug() : new LargeBug();
         float angle = Rng.RandfRange(0, Mathf.Tau);
         var offset = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * 2.5f;
         bug.Position = Position + offset + Vector3.Up * (bug is Whimp ? 2f : 0.5f);

@@ -13,6 +13,7 @@ public partial class BugProjectile : Area3D, IDamageable
     public Vector3 Velocity;
     public bool Ballistic;
     public float DamageAmount;
+    public float PoisonRateMultiplier = 1f;
     public Action<Vector3, Node> OnImpact;
 
     float _life = 6f;
@@ -21,9 +22,14 @@ public partial class BugProjectile : Area3D, IDamageable
     public Team Team => Team.Bug;
     public bool IsAlive => !_dead;
 
-    public static BugProjectile Spawn(Node3D shooter, Vector3 pos, Vector3 velocity, bool ballistic, float damage, Action<Vector3, Node> onImpact)
+    public static BugProjectile Spawn(Node3D shooter, Vector3 pos, Vector3 velocity, bool ballistic, float damage, Action<Vector3, Node> onImpact,
+        float poisonRateMultiplier = 1f)
     {
-        var p = new BugProjectile { Shooter = shooter, Velocity = velocity, Ballistic = ballistic, DamageAmount = damage, OnImpact = onImpact };
+        var p = new BugProjectile
+        {
+            Shooter = shooter, Velocity = velocity, Ballistic = ballistic, DamageAmount = damage,
+            OnImpact = onImpact, PoisonRateMultiplier = poisonRateMultiplier,
+        };
         Fx.Root(shooter).AddChild(p);
         p.GlobalPosition = pos;
         return p;
@@ -69,7 +75,7 @@ public partial class BugProjectile : Area3D, IDamageable
             if (d != null && d.Team != Team.Bug)
             {
                 d.TakeDamage(new DamageInfo(DamageAmount * BugBase.DamageMultiplier, Ballistic ? DamageType.Normal : DamageType.Poison, Shooter, pos, Velocity.Normalized()));
-                if (!Ballistic) d.ApplyDot(DamageType.Poison, 4f * BugBase.DamageMultiplier, 4f);
+                if (!Ballistic) d.ApplyDot(DamageType.Poison, 4f * BugBase.DamageMultiplier * PoisonRateMultiplier, 4f);
             }
             Fx.Burst(this, pos, Ballistic ? new Color(0.65f, 0.55f, 0.4f) : new Color(0.5f, 0.9f, 0.2f), 10, 3f, 0.05f, 0.5f);
             OnImpact?.Invoke(pos, Damage.FindInParents<Ship.Ship>(node) as Node ?? node);

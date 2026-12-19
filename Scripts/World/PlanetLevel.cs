@@ -165,6 +165,17 @@ public partial class PlanetLevel : LevelBase
             AddChild(spawner);
         }
         for (int i = 0; i < larges; i++) outpost.Register(AddBug<LargeBug>(Around(center, 3) + Vector3.Up * 0.5f, 4));
+        if (!_rec.DestroyedOutpostTurrets.Contains(id) && Rng.Create(_info.Seed, 1927, id).RandiRange(0, 1) == 0)
+        {
+            var turret = new CombatTurret { Hostile = true, Position = _terrain.Ground(center.X, center.Z - 5f) };
+            outpost.Register(turret);
+            turret.Destroyed += _ =>
+            {
+                if (!_rec.DestroyedOutpostTurrets.Contains(id)) _rec.DestroyedOutpostTurrets.Add(id);
+                Main.I.SaveGame(false);
+            };
+            AddChild(turret);
+        }
         outpost.OnCleared = o =>
         {
             if (!_rec.ClearedOutposts.Contains(o.Id)) _rec.ClearedOutposts.Add(o.Id);

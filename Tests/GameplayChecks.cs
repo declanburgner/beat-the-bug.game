@@ -14,10 +14,19 @@ public partial class GameplayChecks : Node3D
     public partial class SpawnerProbe : BugSpawner
     {
         public int NextRoll;
+        public bool NextRanged;
         public bool HasLimbs => Rig.ArmL != null || Rig.ArmR != null || Rig.LegL != null || Rig.LegR != null;
         public void AimAt(Node3D target) => Target = target;
         public void Tick(float seconds) => base.UpdateSpecial(seconds);
         protected override int RollSpawn() => NextRoll;
+        protected override bool RollRangedWhimp() => NextRanged;
+    }
+
+    public partial class RangedWhimpProbe : RangedWhimp
+    {
+        public void AimAt(Node3D target) => Target = target;
+        public void ThinkOnce(float dt) => Think(dt);
+        public void Elapse(float seconds) { AttackTimer -= seconds; Think(seconds); }
     }
 
     public partial class HomeShipProbe : HomeShipLevel
@@ -59,6 +68,8 @@ public partial class GameplayChecks : Node3D
             CheckScore(state);
             CheckSpawner(state);
             CheckTowerSpawnRules(state);
+            CheckTurrets(state);
+            CheckRangedWhimps(state);
             CheckShop();
             CheckHealthMelons();
             CheckHealthInteraction();
@@ -275,6 +286,8 @@ public partial class GameplayChecks : Node3D
         var refresh = typeof(Player.PlayerController).GetMethod("RefreshPet", BindingFlags.Instance | BindingFlags.NonPublic);
         Require(player.Pet != null && player.Pet.Kind == PetKind.WhiteBunny && player.Pet.TopLevel,
             "An owned pet must spawn with the player and move independently.");
+        Require(player.Pet.GlobalPosition.DistanceTo(player.GlobalPosition) >= Player.PetFollower.OwnerClearance,
+            "A pet must spawn outside its owner's five-foot clearance.");
         Require(player.Camera.IsPositionInFrustum(player.Pet.GlobalPosition + Vector3.Up * 0.3f),
             "The bunny must spawn in the home camera's view, not behind the player.");
         foreach (var kind in new[] { PetKind.Foxy, PetKind.Chameleon })
@@ -313,6 +326,22 @@ public partial class GameplayChecks : Node3D
         pet._PhysicsProcess(1.0 / 60);
         Require(pet.IsVisibleInTree() && pet.GlobalPosition.DistanceTo(player.GlobalPosition) < 3,
             "Pets must remain visible outside home and catch up after teleports.");
+        Require(pet.GlobalPosition.DistanceTo(player.GlobalPosition) >= Player.PetFollower.OwnerClearance,
+            "Mission follow positions must also stay outside five feet.");
+        pet.GlobalPosition = player.GlobalPosition + Vector3.Right * 0.5f;
+        await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+        pet._PhysicsProcess(1.0 / 60);
+        Require(pet.Velocity.X > 0, "A pet approached by its owner must move outward, not toward its follow point through the owner.");
+        pet.GlobalPosition = player.GlobalPosition + Vector3.Right * 2f;
+        for (int i = 0; i < 60; i++)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            pet._PhysicsProcess(1.0 / 60);
+            var separation = pet.GlobalPosition - player.GlobalPosition;
+            separation.Y = 0;
+            Require(separation.Length() >= Player.PetFollower.OwnerClearance - 0.001f,
+                "A pet must go around its owner's clearance area when reaching a follow point on the opposite side.");
+        }
         player.GlobalPosition += Vector3.Forward * 4;
         float distance = pet.GlobalPosition.DistanceTo(player.GlobalPosition);
         for (int i = 0; i < 30; i++)
@@ -617,6 +646,120 @@ public partial class GameplayChecks : Node3D
         foreach (var bug in brood.ToArray())
             if (bug.IsAlive) bug.Die();
         Require(outpost.Cleared && outpost.Remaining == 0 && spawner.LivingCount == 0, "Outposts clear only after their spawners and brood die.");
+    }
+
+    void CheckTurrets(GameState state)
+    {
+        var shop = new GameState { Score = 499.5f };
+        Require(!HomeShipShop.TryPurchase(shop, HomeShopItem.Turret, out _) && shop.Turrets == 0 && shop.Score == 499.5f,
+            "An unaffordable turret must not be granted or charged.");
+        shop.Score = 1000;
+        Require(HomeShipShop.TryPurchase(shop, HomeShopItem.Turret, out _)
+            && HomeShipShop.TryPurchase(shop, HomeShopItem.Turret, out _) && shop.Turrets == 2 && shop.Score == 0,
+            "Each turret purchase must cost 500 and add one deployable turret.");
+        var options = new JsonSerializerOptions { IncludeFields = true };
+        shop.GetWorld(0, 0).DestroyedOutpostTurrets.Add(2);
+        var loaded = JsonSerializer.Deserialize<GameState>(JsonSerializer.Serialize(shop, options), options);
+        Require(loaded.Turrets == 2 && loaded.GetWorld(0, 0).DestroyedOutpostTurrets.Contains(2)
+            && JsonSerializer.Deserialize<GameState>("{}", options).Turrets == 0,
+            "Turret inventory and destroyed outpost turrets must persist, while old saves start empty.");
+
+        var friendly = Add(new CombatTurret());
+        var enemy = Add(new CombatTurret { Hostile = true });
+        var player = Add(new Player.PlayerController());
+        Require(friendly.Health == 100 && enemy.Health == 100 && friendly.IsInGroup("bug_targets")
+            && friendly.CanInteract && !enemy.CanInteract, "Turrets must have 100 health, with only friendly turrets controllable and targetable by bugs.");
+        friendly.Interact(player);
+        Require(!player.InputEnabled && !friendly.CanInteract, "Taking control must disable on-foot actions.");
+        var pickupInventory = new GameState { Turrets = 1 };
+        Require(!friendly.TryPickUp(pickupInventory) && !enemy.TryPickUp(pickupInventory) && pickupInventory.Turrets == 1,
+            "Occupied and hostile turrets cannot be picked up.");
+        var release = typeof(CombatTurret).GetMethod("ReleaseControl", BindingFlags.Instance | BindingFlags.NonPublic);
+        release.Invoke(friendly, null);
+        Require(player.InputEnabled && friendly.CanInteract, "Exiting control must restore on-foot actions.");
+        var damaged = Add(new CombatTurret());
+        damaged.TakeDamage(new DamageInfo(37.5f, DamageType.Normal, enemy));
+        Require(damaged.TryPickUp(pickupInventory) && pickupInventory.Turrets == 2 && damaged.Health == 62.5f
+            && !damaged.IsInGroup("bug_targets") && !damaged.IsInGroup("damageable")
+            && !damaged.TryPickUp(pickupInventory) && pickupInventory.Turrets == 2,
+            "Picking up a damaged friendly turret must preserve health, remove it from combat and prevent duplicate pickups.");
+        var recoveredSave = JsonSerializer.Deserialize<GameState>(JsonSerializer.Serialize(pickupInventory, options), options);
+        Require(recoveredSave.Turrets == 2 && recoveredSave.NextTurretHealth() == 62.5f,
+            "A recovered turret's health must persist across saving.");
+        var redeployed = Add(new CombatTurret { InitialHealth = recoveredSave.NextTurretHealth() });
+        recoveredSave.ConsumeTurret();
+        Require(redeployed.Health == 62.5f && recoveredSave.Turrets == 1 && recoveredSave.NextTurretHealth() == CombatTurret.FullHealth,
+            "Redeployment must restore damage and leave previously purchased turrets at full health.");
+        var olderInventory = JsonSerializer.Deserialize<GameState>("{\"Turrets\":2}", options);
+        Require(olderInventory.NextTurretHealth() == CombatTurret.FullHealth,
+            "Existing turret inventories must remain usable without recovered-health data.");
+        damaged.Free();
+        redeployed.Free();
+        var outpost = new BugOutpost();
+        outpost.Register(enemy);
+        Require(outpost.Remaining == 1 && !outpost.Cleared, "An enemy turret must count toward outpost clearance.");
+        enemy.TakeDamage(new DamageInfo(100, DamageType.Normal, player));
+        Require(!enemy.IsAlive && outpost.Remaining == 0 && outpost.Cleared,
+            "Destroying an enemy turret must release its outpost clearance requirement.");
+        friendly.Interact(player);
+        friendly.TakeDamage(new DamageInfo(100, DamageType.Normal, enemy));
+        Require(!friendly.IsAlive && player.InputEnabled, "Destroying a controlled turret must return control to the player.");
+        friendly.Free();
+        enemy.Free();
+        player.Free();
+    }
+
+    void CheckRangedWhimps(GameState state)
+    {
+        var arena = Add(new Node3D { Position = new Vector3(500, 50, 500) });
+        var target = new Node3D { Position = new Vector3(0, 1, -8) };
+        arena.AddChild(target);
+        var tower = new SpawnerProbe { NextRanged = true };
+        arena.AddChild(tower);
+        tower.AimAt(target);
+        BugBase spawned = null;
+        tower.Spawned += bug => spawned = bug;
+        tower.Tick(tower.SpawnInterval);
+        Require(spawned is RangedWhimp && spawned.MaxHealth == 22 && tower.LivingCount == 1,
+            "A ranged Whimp roll must produce a Whimp variant using the same health and brood slot.");
+        float score = state.Score;
+        spawned.Die();
+        Require(state.Score == score + 5 && tower.LivingCount == 0, "Ranged Whimps must award five score and release their tower slot.");
+        tower.NextRanged = false;
+        tower.Tick(tower.SpawnInterval);
+        Require(spawned is Whimp && spawned is not RangedWhimp, "The other variant roll must retain normal Whimps.");
+        var ranged = new RangedWhimpProbe();
+        arena.AddChild(ranged);
+        ranged.AimAt(target);
+        var launcher = ranged.FindChild("SpikeLauncher", true, false) as Node3D;
+        Require(launcher != null && launcher.GetParent() is Node3D && launcher.GetChildCount() == 6,
+            "A ranged Whimp must hold the same spike launcher model as the player, with its own muzzle.");
+        var root = Fx.Root(ranged);
+        var before = root.GetChildren();
+        ranged.ThinkOnce(0.01f);
+        BugProjectile spike = null;
+        int shots = 0;
+        foreach (var child in root.GetChildren())
+            if (!before.Contains(child) && child is BugProjectile projectile) { spike = projectile; shots++; }
+        Require(shots == 1 && spike != null && !spike.Ballistic && Mathf.Abs(spike.Velocity.Length() - 20f) < 0.001f
+            && Mathf.Abs(spike.DamageAmount * BugBase.DamageMultiplier - 3.75f) < 0.001f
+            && Mathf.Abs(spike.PoisonRateMultiplier * 4f * BugBase.DamageMultiplier - 1f) < 0.001f,
+            "Ranged Whimp spikes must deal half their previous impact and poison damage.");
+        Require(spike.GlobalPosition.DistanceTo(launcher.GetNode<Node3D>("Muzzle").GlobalPosition) < 0.001f,
+            "A ranged Whimp's spike must originate from the held launcher muzzle.");
+        ranged.Elapse(2.99f);
+        int count = 0;
+        foreach (var child in root.GetChildren())
+            if (!before.Contains(child) && child is BugProjectile) count++;
+        Require(count == 1, "A ranged Whimp must not fire again before three seconds.");
+        ranged.Elapse(0.02f);
+        count = 0;
+        foreach (var child in root.GetChildren())
+            if (!before.Contains(child) && child is BugProjectile) count++;
+        Require(count == 2, "A ranged Whimp must resume firing after three seconds.");
+        foreach (var child in root.GetChildren())
+            if (!before.Contains(child)) child.Free();
+        arena.Free();
     }
 
     void CheckTowerSpawnRules(GameState state)

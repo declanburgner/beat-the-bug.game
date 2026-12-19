@@ -23,6 +23,7 @@ public class WorldRecord
     public List<int> ClearedOutposts = new();
     public List<int> LootedCrates = new();
     public List<int> LootedOutpostSupplies = new();
+    public List<int> DestroyedOutpostTurrets = new();
     public List<TerrainCrater> Craters = new();
 }
 
@@ -35,6 +36,8 @@ public class GameState
     public ulong Seed;
     public float Score;
     public int HealthMelons;
+    public int Turrets;
+    public List<float> RecoveredTurretHealth = new();
     public CosmeticKind Cosmetic;
     public PetKind Pet;
 
@@ -51,6 +54,27 @@ public class GameState
 
     public bool RunEnded;
     public const float RespawnCost = 50f;
+
+    public void RecoverTurret(float health)
+    {
+        if (!float.IsFinite(health) || health <= 0f || health > World.CombatTurret.FullHealth)
+            throw new System.ArgumentOutOfRangeException(nameof(health));
+        RecoveredTurretHealth.Add(health);
+        Turrets++;
+    }
+
+    public float NextTurretHealth()
+    {
+        if (Turrets <= 0) throw new System.InvalidOperationException("No turret available to deploy.");
+        return RecoveredTurretHealth.Count > 0 ? RecoveredTurretHealth[RecoveredTurretHealth.Count - 1] : World.CombatTurret.FullHealth;
+    }
+
+    public void ConsumeTurret()
+    {
+        if (Turrets <= 0) throw new System.InvalidOperationException("No turret available to deploy.");
+        if (RecoveredTurretHealth.Count > 0) RecoveredTurretHealth.RemoveAt(RecoveredTurretHealth.Count - 1);
+        Turrets--;
+    }
 
     public bool TryPayForRespawn()
     {

@@ -5,6 +5,7 @@ namespace BeatTheBug.Player;
 
 public partial class PetFollower : CharacterBody3D
 {
+    public const float OwnerClearance = 5f * 0.3048f;
     public PlayerController Player;
     public PetKind Kind;
     Node3D _model, _tail;
@@ -33,7 +34,7 @@ public partial class PetFollower : CharacterBody3D
 
     Vector3 FollowPosition => Player.GetParent() is World.HomeShipLevel
         ? Player.GlobalPosition - Player.GlobalBasis.X * 0.8f - Player.GlobalBasis.Z * 2.2f
-        : Player.GlobalPosition - Player.GlobalBasis.X + Player.GlobalBasis.Z;
+        : Player.GlobalPosition - Player.GlobalBasis.X * 1.5f + Player.GlobalBasis.Z * 1.5f;
 
     public void Reposition()
     {
@@ -58,6 +59,24 @@ public partial class PetFollower : CharacterBody3D
         float distance = offset.Length();
         var direction = distance > 0.3f ? offset.Normalized() : Vector3.Zero;
         float speed = Mathf.Min(11f, distance * 3f);
+        var away = GlobalPosition - Player.GlobalPosition;
+        away.Y = 0;
+        if (away.Length() < OwnerClearance)
+        {
+            direction = away.LengthSquared() > 0.001f ? away.Normalized() : -Player.GlobalBasis.X;
+            speed = 3f;
+        }
+        else if (direction != Vector3.Zero && dt > 0)
+        {
+            var step = direction * speed * dt;
+            float closest = Mathf.Clamp(-away.Dot(step) / step.LengthSquared(), 0, 1);
+            if ((away + step * closest).Length() < OwnerClearance)
+            {
+                var radial = away.Normalized();
+                direction = (direction - radial * direction.Dot(radial)).Normalized();
+                speed = Mathf.Min(speed, distance / dt);
+            }
+        }
         Velocity = new Vector3(direction.X * speed, IsOnFloor() ? 0 : Velocity.Y - 16f * dt, direction.Z * speed);
         var before = GlobalPosition;
         MoveAndSlide();
